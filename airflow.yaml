@@ -1,17 +1,37 @@
+images:
+  airflow:
+    repository: airflow
+    tag: dev
+
 data:
+  # metadataConnection:
+  #   user: postgres
+  #   # pass: zalando
+  #   pass: postgres
+  #   protocol: postgresql
+  #   host: patronidemo-primary.default
+  #   port: 5432
+  #   db: postgres
+  #   sslmode: disable
+  #   secretAnnotations: {}
   metadataConnection:
     user: postgres
-    pass: zalando
+    pass: postgres
     protocol: postgresql
-    host: patronidemo-primary.default
+    host: ~
     port: 5432
     db: postgres
     sslmode: disable
-    secretAnnotations: {}
 
-# postgresql:
-#   enabled: false
+redis:
+  terminationGracePeriodSeconds: 5
 
+postgresql:
+  enabled: true
+
+webserver:
+  enabled: true
+  
 # migrateDatabaseJob:
 #   enabled: false
 

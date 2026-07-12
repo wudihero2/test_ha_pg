@@ -9,6 +9,73 @@ metadata:
 spec:
   clusterIP: None
 ---
+# Patroni Configuration ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patroni-config
+  labels:
+    application: patroni
+    cluster-name: patronidemo
+data:
+  patroni.yml: |
+    bootstrap:
+      dcs:
+        postgresql:
+          use_pg_rewind: true
+          parameters:
+            summarize_wal: on
+          pg_hba:
+          - host all all 0.0.0.0/0 md5
+          - host replication ${PATRONI_REPLICATION_USERNAME} ${PATRONI_KUBERNETES_POD_IP}/16 md5
+          - host replication ${PATRONI_REPLICATION_USERNAME} 127.0.0.1/32 md5
+
+      initdb:
+      - auth-host: md5
+      - auth-local: trust
+      - encoding: UTF8
+      - locale: en_US.UTF-8
+      - data-checksums
+
+    restapi:
+      connect_address: '${PATRONI_KUBERNETES_POD_IP}:8008'
+
+    postgresql:
+      connect_address: '${PATRONI_KUBERNETES_POD_IP}:5432'
+      authentication:
+        superuser:
+          password: '${PATRONI_SUPERUSER_PASSWORD}'
+        replication:
+          password: '${PATRONI_REPLICATION_PASSWORD}'
+      parameters:
+        summarize_wal: on
+
+  entrypoint.sh: |
+    #!/bin/bash
+    set -e
+
+    if [[ $UID -ge 10000 ]]; then
+        GID=$(id -g)
+        sed -e "s/^postgres:x:[^:]*:[^:]*:/postgres:x:$UID:$GID:/" /etc/passwd > /tmp/passwd
+        cat /tmp/passwd > /etc/passwd
+        rm /tmp/passwd
+    fi
+
+    PATRONI_CONFIG_SOURCE="/etc/patroni-config/patroni.yml"
+    PATRONI_CONFIG_OUTPUT="/home/postgres/patroni.yml"
+
+    if [ -f "$PATRONI_CONFIG_SOURCE" ]; then
+        echo "Using Patroni config from ConfigMap"
+        envsubst < "$PATRONI_CONFIG_SOURCE" > "$PATRONI_CONFIG_OUTPUT"
+    else
+        echo "ERROR: ConfigMap not found"
+        exit 1
+    fi
+
+    unset PATRONI_SUPERUSER_PASSWORD PATRONI_REPLICATION_PASSWORD
+    exec /usr/bin/python3 /usr/local/bin/patroni "$PATRONI_CONFIG_OUTPUT"
+
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -172,12 +239,10 @@ spec:
         volumeMounts:
         - name: pgdata
           mountPath: /home/postgres/pgdata
-        - name: barman-config
-          mountPath: /etc/barman.conf
-          subPath: barman.conf
-        - name: barman-config
-          mountPath: /etc/barman/barman.d/patronidemo.conf
-          subPath: patronidemo.conf
+        - name: patroni-config
+          mountPath: /etc/patroni-config
+          readOnly: true
+        command: ["/bin/bash", "/etc/patroni-config/entrypoint.sh"]
         env:
         - name: PATRONI_KUBERNETES_POD_IP
           valueFrom:
@@ -270,9 +335,10 @@ spec:
       - name: exporter-queries
         configMap:
           name: pg-exporter-queries
-      - name: barman-config
+      - name: patroni-config
         configMap:
-          name: barman-config
+          name: patroni-config
+          defaultMode: 0755
 
   volumeClaimTemplates:
   - metadata:

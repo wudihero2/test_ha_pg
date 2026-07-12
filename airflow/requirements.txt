@@ -1,0 +1,27 @@
+# Custom Python packages for Airflow
+# Add your additional dependencies here
+
+# PostgreSQL connector
+psycopg2-binary==2.9.9
+
+# Kubernetes provider (if not already included)
+apache-airflow-providers-cncf-kubernetes==8.4.0
+
+# HTTP/API providers
+requests==2.31.0
+
+# Data processing
+pandas==2.2.0
+numpy==1.26.3
+
+# Monitoring and logging
+prometheus-client==0.19.0
+
+# Additional providers (uncomment as needed)
+# apache-airflow-providers-postgres==5.10.0
+# apache-airflow-providers-http==4.9.0
+# apache-airflow-providers-slack==8.6.0
+# apache-airflow-providers-amazon==8.18.0
+
+# Custom utilities
+python-dateutil==2.8.2

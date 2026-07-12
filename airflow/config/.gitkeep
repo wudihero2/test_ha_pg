@@ -1,0 +1,2 @@
+# This directory is for custom Airflow configurations
+# Add your custom airflow.cfg, webserver_config.py, etc. here

@@ -1,0 +1,106 @@
+---
+# Patroni Configuration ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patroni-config
+  namespace: default
+  labels:
+    application: patroni
+    cluster-name: patronidemo
+data:
+  patroni.yml: |
+    bootstrap:
+      dcs:
+        postgresql:
+          use_pg_rewind: true
+          parameters:
+            summarize_wal: on
+          pg_hba:
+          - host all all 0.0.0.0/0 md5
+          - host replication ${PATRONI_REPLICATION_USERNAME} ${PATRONI_KUBERNETES_POD_IP}/16 md5
+          - host replication ${PATRONI_REPLICATION_USERNAME} 127.0.0.1/32 md5
+      # 如果需要從 Barman 恢復，取消註解以下內容
+      # method: barman
+      # barman:
+      #   no_params: True
+      #   keep_existing_recovery_conf: True
+      #   command: barman-cloud-restore --endpoint-url http://minio:9000 s3://barman-backups patronidemo BACKUP_ID /home/postgres/pgdata/pgroot/data
+      #   recovery_conf:
+      #     restore_command: barman-cloud-wal-restore --endpoint-url http://minio:9000 s3://barman-backups patronidemo %f %p
+
+      initdb:
+      - auth-host: md5
+      - auth-local: trust
+      - encoding: UTF8
+      - locale: en_US.UTF-8
+      - data-checksums
+
+    restapi:
+      connect_address: '${PATRONI_KUBERNETES_POD_IP}:8008'
+
+    postgresql:
+      connect_address: '${PATRONI_KUBERNETES_POD_IP}:5432'
+      authentication:
+        superuser:
+          password: '${PATRONI_SUPERUSER_PASSWORD}'
+        replication:
+          password: '${PATRONI_REPLICATION_PASSWORD}'
+      callbacks:
+        on_role_change: /etc/patroni/callbacks/on_role_change.sh
+      parameters:
+        summarize_wal: on
+        # 其他 PostgreSQL 參數可以在這裡添加
+        # max_connections: 100
+        # shared_buffers: 128MB
+        # effective_cache_size: 4GB
+        # maintenance_work_mem: 64MB
+        # checkpoint_completion_target: 0.9
+        # wal_buffers: 16MB
+        # default_statistics_target: 100
+        # random_page_cost: 1.1
+        # effective_io_concurrency: 200
+        # work_mem: 4MB
+        # min_wal_size: 1GB
+        # max_wal_size: 4GB
+
+  entrypoint.sh: |
+    #!/bin/bash
+    # Patroni Entrypoint with ConfigMap Support
+
+    set -e
+
+    # Fix user permissions for OpenShift compatibility
+    if [[ $UID -ge 10000 ]]; then
+        GID=$(id -g)
+        sed -e "s/^postgres:x:[^:]*:[^:]*:/postgres:x:$UID:$GID:/" /etc/passwd > /tmp/passwd
+        cat /tmp/passwd > /etc/passwd
+        rm /tmp/passwd
+    fi
+
+    # Use patroni.yml from ConfigMap
+    PATRONI_CONFIG_SOURCE="/etc/patroni-config/patroni.yml"
+    PATRONI_CONFIG_OUTPUT="/home/postgres/patroni.yml"
+
+    if [ -f "$PATRONI_CONFIG_SOURCE" ]; then
+        echo "Using Patroni config from ConfigMap: $PATRONI_CONFIG_SOURCE"
+
+        # Use envsubst to replace environment variables in the template
+        envsubst < "$PATRONI_CONFIG_SOURCE" > "$PATRONI_CONFIG_OUTPUT"
+
+        echo "Generated patroni.yml at $PATRONI_CONFIG_OUTPUT"
+
+        # Show config for debugging (excluding passwords)
+        echo "Patroni configuration (sanitized):"
+        grep -v "password:" "$PATRONI_CONFIG_OUTPUT" || true
+    else
+        echo "ERROR: ConfigMap not found at $PATRONI_CONFIG_SOURCE"
+        exit 1
+    fi
+
+    # Clear sensitive environment variables
+    unset PATRONI_SUPERUSER_PASSWORD PATRONI_REPLICATION_PASSWORD
+
+    # Start Patroni
+    echo "Starting Patroni..."
+    exec /usr/bin/python3 /usr/local/bin/patroni "$PATRONI_CONFIG_OUTPUT"

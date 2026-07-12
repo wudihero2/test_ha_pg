@@ -1,0 +1,206 @@
+# Custom Airflow Helm Values
+# Use this with: helm install airflow apache-airflow/airflow -f helm-values.yaml
+
+# Use custom image
+images:
+  airflow:
+    repository: custom-airflow
+    tag: latest
+    pullPolicy: IfNotPresent
+
+# Executor configuration
+executor: "KubernetesExecutor"
+
+# Airflow configuration
+config:
+  core:
+    load_examples: 'False'
+    load_default_connections: 'False'
+    dags_folder: /opt/airflow/dags
+    plugins_folder: /opt/airflow/plugins
+
+  webserver:
+    expose_config: 'True'
+    rbac: 'True'
+
+  kubernetes:
+    worker_container_repository: custom-airflow
+    worker_container_tag: latest
+    namespace: airflow
+    delete_worker_pods: 'True'
+    delete_worker_pods_on_failure: 'False'
+
+# PostgreSQL (use external Patroni cluster)
+postgresql:
+  enabled: false
+
+# External database configuration (Patroni primary)
+data:
+  metadataConnection:
+    user: airflow
+    pass: airflow_password
+    protocol: postgresql
+    host: patronidemo-primary.default.svc.cluster.local
+    port: 5432
+    db: airflow
+    sslmode: prefer
+
+# Extra environment variables
+env:
+  - name: AIRFLOW__CORE__PARALLELISM
+    value: "32"
+  - name: AIRFLOW__CORE__DAG_CONCURRENCY
+    value: "16"
+  - name: AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG
+    value: "16"
+  - name: AIRFLOW__SCHEDULER__MAX_TIS_PER_QUERY
+    value: "512"
+
+# Extra secrets (for connections)
+extraSecrets:
+  airflow-connections:
+    data: |
+      AIRFLOW_CONN_PATRONIDEMO_PRIMARY: postgresql://postgres:zalando@patronidemo-primary.default.svc.cluster.local:5432/postgres
+      AIRFLOW_CONN_PATRONIDEMO_PATRONI: http://patronidemo-0.patronidemo-headless.default.svc.cluster.local:8008
+
+# Mount custom connections as environment variables
+extraEnvFrom:
+  - secretRef:
+      name: airflow-connections
+
+# Resource requests and limits
+workers:
+  replicas: 2
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+
+scheduler:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+
+webserver:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+
+  # Service configuration
+  service:
+    type: ClusterIP
+    port: 8080
+
+# DAGs persistence (optional, if not baked into image)
+dags:
+  persistence:
+    enabled: false
+    # If you want to use GitSync or external volume:
+    # enabled: true
+    # existingClaim: airflow-dags-pvc
+    # subPath: dags
+
+  # GitSync configuration (alternative to baking DAGs into image)
+  gitSync:
+    enabled: false
+    # repo: https://github.com/your-org/airflow-dags.git
+    # branch: main
+    # subPath: dags
+
+# Logs persistence
+logs:
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: standard
+
+# Enable service monitor for Prometheus
+serviceMonitor:
+  enabled: true
+  interval: "30s"
+  path: /metrics
+  labels:
+    release: my-monitor
+
+# Security context
+securityContext:
+  runAsUser: 50000
+  fsGroup: 0
+
+# Enable StatsD metrics
+statsd:
+  enabled: true
+  overrideMappings:
+    - match: "airflow.dag_processing.*"
+      name: "airflow_dag_processing"
+      labels:
+        type: "processing"
+
+# Enable PgBouncer for connection pooling
+pgbouncer:
+  enabled: true
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+# Ingress configuration (optional)
+ingress:
+  enabled: false
+  # web:
+  #   enabled: true
+  #   annotations:
+  #     kubernetes.io/ingress.class: nginx
+  #     cert-manager.io/cluster-issuer: letsencrypt-prod
+  #   hosts:
+  #     - name: airflow.example.com
+  #       path: /
+  #   tls:
+  #     enabled: true
+  #     secretName: airflow-tls
+
+# RBAC
+rbac:
+  create: true
+
+serviceAccount:
+  create: true
+  name: airflow
+
+# Node selector and tolerations (optional)
+nodeSelector: {}
+affinity: {}
+tolerations: []
+
+# Extra volumes and volume mounts (optional)
+extraVolumes: []
+extraVolumeMounts: []
+
+# Cleanup configuration
+cleanup:
+  enabled: true
+  schedule: "0 0 * * *"  # Daily at midnight
+  resources:
+    limits:
+      cpu: 100m
+      memory: 128Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi

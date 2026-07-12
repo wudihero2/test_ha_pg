@@ -701,3 +701,13 @@ kubectl exec -it patronidemo-0 -n default -- psql -U postgres -c \
 - [Istio Traffic Management - DestinationRule](https://istio.io/latest/docs/reference/config/networking/destination-rule/)
 - [Patroni Documentation](https://patroni.readthedocs.io/)
 - [PostgreSQL Streaming Replication](https://www.postgresql.org/docs/current/warm-standby.html#STREAMING-REPLICATION)
+
+# PySpark Client
+from pyspark.sql import SparkSession
+
+spark = SparkSession.builder \
+    .remote("sc://localhost:50051") \
+    .getOrCreate()
+
+result = spark.sql("SELECT 1 + 1 AS sum").collect()
+print(result)  # [Row(sum=2)]
