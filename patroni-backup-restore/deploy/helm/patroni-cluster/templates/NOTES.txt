@@ -1,0 +1,20 @@
+{{- $name := include "patroni.name" . -}}
+Patroni cluster "{{ $name }}" ({{ .Values.replicas }} nodes, PostgreSQL {{ .Chart.AppVersion }}) is starting.
+
+  kubectl -n {{ .Release.Namespace }} get pods -l cluster-name={{ $name }} -L role
+  kubectl -n {{ .Release.Namespace }} exec {{ $name }}-0 -- patronictl list
+
+Connect:  {{ $name }}.{{ .Release.Namespace }}.svc:5432 (primary)   {{ $name }}-repl.{{ .Release.Namespace }}.svc:5432 (replicas)
+Password: kubectl -n {{ .Release.Namespace }} get secret {{ include "patroni.pgSecret" . }} -o jsonpath='{.data.superuser-password}' | base64 -d
+
+pgBackRest repo: s3://{{ .Values.pgbackrest.repo.s3.bucket }}{{ .Values.pgbackrest.repo.path | default (printf "/%s" $name) }} (stanza {{ .Values.pgbackrest.stanza }})
+Take the first full backup once the primary is up, so the cluster can be restored right away:
+  kubectl -n {{ .Release.Namespace }} exec {{ $name }}-0 -- pgbackrest --type=full backup
+{{- if .Values.backup.enabled }}
+Then a CronJob "{{ $name }}-backup" runs at "{{ .Values.backup.schedule }}" (full on weekday {{ .Values.backup.fullOnWeekday }}, incr otherwise).
+{{- end }}
+
+pitr-console in this namespace will list it as "{{ $name }}".
+
+Note: `helm uninstall` keeps the PVCs (data-{{ $name }}-N) and Patroni's configmaps ({{ $name }}-config,
+{{ $name }}-leader, ...). Delete both before installing a cluster with the same name from scratch.

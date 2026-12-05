@@ -1,0 +1,94 @@
+# pitr-console: one console for every Patroni cluster in a namespace.
+# Clusters are discovered from pod labels (application=patroni, cluster-name=<name>), the labels
+# the patroni-cluster chart (and Patroni's usual K8s manifests) put on the pods.
+
+image:
+  repository: pitr-console
+  tag: ""                 # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Where the Patroni clusters run. Empty = the release namespace.
+# Another namespace works too: the Role is created there and bound to this release's ServiceAccount.
+targetNamespace: ""
+
+discovery:
+  selector: application=patroni     # pods that are Patroni nodes
+  clusterLabel: cluster-name        # its value is the cluster name shown in the console
+  container: ""                     # empty: the container named like the cluster, else the first one
+  allowClusters: []                 # optional allow list, e.g. [orders, billing]; empty = every cluster found
+  stanza: main                      # fallback when a node has no PGBACKREST_STANZA env
+
+envLabel: ""              # header badge: PROD shows red, anything else amber
+timezone: Asia/Taipei     # default display time zone (each user can switch)
+sessionHours: 8
+timeouts:                 # seconds
+  restore: 3600           # pgBackRest restore + WAL replay
+  backup: 7200            # post-restore full backup
+  replica: 3600           # replicas back to streaming
+
+# Session signing key. Empty = generated once and kept across upgrades (lookup of the existing Secret).
+secretKey: ""
+existingSecret: ""        # Secret with key PITR_SECRET_KEY, used instead of the above
+
+# Accounts: role is viewer or admin; hash from `python -m app hash-password`
+#   docker run --rm -it <image> python -m app hash-password
+users: []
+#  - name: admin
+#    role: admin
+#    hash: "scrypt:32768:8:1$..."
+#  - name: ops
+#    role: viewer
+#    hash: "scrypt:32768:8:1$..."
+usersExistingSecret: ""   # Secret with key users.txt (user:role:hash per line), used instead of `users`
+
+# SQLite with the audit log and the restore jobs.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""        # "" = cluster default, "-" = no storageClassName
+  accessModes: [ReadWriteOnce]
+  existingClaim: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: pitr.example.com
+      paths: [{ path: /, pathType: Prefix }]
+  tls: []
+  #  - secretName: pitr-tls
+  #    hosts: [pitr.example.com]
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+podAnnotations: {}
+podLabels: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnv: []

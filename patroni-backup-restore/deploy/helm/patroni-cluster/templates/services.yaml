@@ -1,0 +1,42 @@
+{{- $name := include "patroni.name" . -}}
+# read-write: the current primary (Patroni sets role=primary on its pod)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "patroni.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "patroni.selectorLabels" . | nindent 4 }}
+    role: primary
+  ports:
+    - { name: pg, port: 5432, targetPort: pg }
+---
+# read-only: the replicas
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-repl
+  labels: {{- include "patroni.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "patroni.selectorLabels" . | nindent 4 }}
+    role: replica
+  ports:
+    - { name: pg, port: 5432, targetPort: pg }
+---
+# stable pod DNS names for the StatefulSet
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-headless
+  labels: {{- include "patroni.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {{- include "patroni.selectorLabels" . | nindent 4 }}
+  ports:
+    - { name: pg, port: 5432, targetPort: pg }
+    - { name: patroni, port: 8008, targetPort: patroni }

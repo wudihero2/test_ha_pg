@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "pitr-console.fullname" . }}-test
+  labels: {{- include "pitr-console.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  securityContext: {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: test
+      # the console image itself: no extra image to pull. Checks the page and that clusters are found.
+      image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+      securityContext: {{- toYaml .Values.securityContext | nindent 8 }}
+      command: [python, -c]
+      args:
+        - |
+          import urllib.request
+          url = "http://{{ include "pitr-console.fullname" . }}:{{ .Values.service.port }}"
+          assert urllib.request.urlopen(url + "/healthz", timeout=10).read() == b"ok"
+          assert b"csrf" in urllib.request.urlopen(url + "/login", timeout=10).read()
+          print("pitr-console answers on", url)

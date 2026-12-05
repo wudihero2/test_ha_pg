@@ -1,0 +1,183 @@
+# Lab: etcd + two Patroni clusters (PostgreSQL 18 + pgBackRest) + S3 repo + PITR console
+#   patronidemo: pg1-pg3 (stanza main)   orders: ord1-ord2 (stanza orders)
+# The console finds both from the pitr.cluster label on the containers.
+#   docker-compose up -d --build
+#   ./seed.sh            # first full backup + sample data
+#   open http://localhost:8080   (users: see ../users.example.txt)
+#
+# The S3 repo is SeaweedFS because MinIO no longer publishes public images; pgBackRest only
+# speaks S3, so the PGBACKREST_REPO1_* settings below work unchanged against MinIO.
+name: pitr-lab
+
+x-pg-env: &pg-env
+  PATRONI_SCOPE: patronidemo
+  PATRONI_ETCD3_HOSTS: etcd:2379
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: postgres-lab
+  PATRONI_REPLICATION_USERNAME: replicator
+  PATRONI_REPLICATION_PASSWORD: replicator-lab
+  PATRONI_POSTGRESQL_DATA_DIR: /home/postgres/pgdata/pgroot/data
+  PGBACKREST_STANZA: main
+  PGBACKREST_REPO1_TYPE: s3
+  PGBACKREST_REPO1_S3_ENDPOINT: s3
+  PGBACKREST_REPO1_STORAGE_PORT: "8333"
+  PGBACKREST_REPO1_S3_BUCKET: pgbackrest
+  PGBACKREST_REPO1_S3_REGION: us-east-1
+  PGBACKREST_REPO1_S3_KEY: pgbackrest
+  PGBACKREST_REPO1_S3_KEY_SECRET: pgbackrest-lab-secret
+  PGBACKREST_REPO1_S3_URI_STYLE: path
+  PGBACKREST_REPO1_STORAGE_VERIFY_TLS: "n"
+  PGBACKREST_REPO1_PATH: /patronidemo
+  PGBACKREST_REPO1_RETENTION_FULL: "4"
+  PGBACKREST_PG1_PATH: /home/postgres/pgdata/pgroot/data
+  PGBACKREST_PG1_SOCKET_PATH: /var/run/postgresql
+  PGBACKREST_LOG_LEVEL_FILE: "off"
+  PGBACKREST_LOCK_PATH: /tmp/pgbackrest
+  PGBACKREST_START_FAST: "y"
+  PGBACKREST_COMPRESS_TYPE: zst
+  PGBACKREST_PROCESS_MAX: "2"
+
+x-pg: &pg
+  image: pitr-lab-patroni:18
+  restart: unless-stopped
+  depends_on:
+    etcd: { condition: service_started }
+    s3-init: { condition: service_completed_successfully }
+  labels:
+    pitr.cluster: patronidemo
+
+# a second cluster in the same "namespace": its own scope, stanza and repo path
+x-ord-env: &ord-env
+  <<: *pg-env
+  PATRONI_SCOPE: orders
+  PGBACKREST_STANZA: orders
+  PGBACKREST_REPO1_PATH: /orders
+
+x-ord: &ord
+  <<: *pg
+  labels:
+    pitr.cluster: orders
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    container_name: pitr-etcd
+    command:
+      - etcd
+      - --name=etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd=http://etcd:2380
+      - --enable-v2=false
+    volumes: [etcd-data:/etcd-data]
+
+  # self-signed TLS for the S3 endpoint (pgBackRest only talks to S3 over HTTPS)
+  certs:
+    build: ../patroni-image
+    image: pitr-lab-patroni:18
+    user: root
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        [ -f /certs/s3.crt ] || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+          -subj "/CN=s3" -addext "subjectAltName=DNS:s3" \
+          -keyout /certs/s3.key -out /certs/s3.crt
+        chmod 644 /certs/*
+    volumes: [s3-certs:/certs]
+
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: pitr-s3
+    depends_on:
+      certs: { condition: service_completed_successfully }
+    command: >
+      server -dir=/data -ip=s3 -ip.bind=0.0.0.0 -s3 -s3.port=8333
+      -s3.cert.file=/certs/s3.crt -s3.key.file=/certs/s3.key
+      -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - s3-data:/data
+      - s3-certs:/certs:ro
+      - ./s3.json:/etc/seaweedfs/s3.json:ro
+
+  s3-init:
+    image: chrislusf/seaweedfs:latest
+    depends_on: [s3]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 60); do
+          echo "s3.bucket.create -name pgbackrest" | weed shell -master=s3:9333 2>&1 | tee /tmp/out
+          grep -qiE "error|fail" /tmp/out || exit 0
+          grep -qi "already exist" /tmp/out && exit 0
+          sleep 2
+        done
+        exit 1
+
+  pg1:
+    <<: *pg
+    container_name: pg1
+    hostname: pg1
+    environment: { <<: *pg-env, PATRONI_NAME: pg1, PITR_CONNECT_HOST: pg1 }
+    volumes: [pg1-data:/home/postgres/pgdata]
+
+  pg2:
+    <<: *pg
+    container_name: pg2
+    hostname: pg2
+    environment: { <<: *pg-env, PATRONI_NAME: pg2, PITR_CONNECT_HOST: pg2 }
+    volumes: [pg2-data:/home/postgres/pgdata]
+
+  pg3:
+    <<: *pg
+    container_name: pg3
+    hostname: pg3
+    environment: { <<: *pg-env, PATRONI_NAME: pg3, PITR_CONNECT_HOST: pg3 }
+    volumes: [pg3-data:/home/postgres/pgdata]
+
+  ord1:
+    <<: *ord
+    container_name: ord1
+    hostname: ord1
+    environment: { <<: *ord-env, PATRONI_NAME: ord1, PITR_CONNECT_HOST: ord1 }
+    volumes: [ord1-data:/home/postgres/pgdata]
+
+  ord2:
+    <<: *ord
+    container_name: ord2
+    hostname: ord2
+    environment: { <<: *ord-env, PATRONI_NAME: ord2, PITR_CONNECT_HOST: ord2 }
+    volumes: [ord2-data:/home/postgres/pgdata]
+
+  console:
+    build: ..
+    image: pitr-console:latest
+    container_name: pitr-console
+    restart: unless-stopped
+    depends_on: [pg1, pg2, pg3, ord1, ord2]
+    environment:
+      PITR_EXECUTOR: docker
+      PITR_DOCKER_LABEL: pitr.cluster     # value = cluster name
+      PITR_ENV_LABEL: LAB
+      PITR_SECRET_KEY: lab-only-change-me
+      PITR_USERS_FILE: /app/users.txt
+      PITR_DATA_DIR: /var/lib/pitr-console
+    user: root   # to reach /var/run/docker.sock; drop this on K8s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./users.lab.txt:/app/users.txt:ro
+      - console-data:/var/lib/pitr-console
+    ports: ["8080:8080"]
+
+volumes:
+  etcd-data:
+  s3-data:
+  s3-certs:
+  pg1-data:
+  pg2-data:
+  pg3-data:
+  ord1-data:
+  ord2-data:
+  console-data:

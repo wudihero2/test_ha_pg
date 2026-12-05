@@ -1,0 +1,248 @@
+# Patroni (PostgreSQL 18) + pgBackRest on Kubernetes, prepared for the PITR console.
+# Built on ../../../patroni_k8s.yaml (same names: patronidemo, configmaps as DCS). Differences:
+#   - image: ../../patroni-image (PostgreSQL 18 + Patroni 4 + pgBackRest + the pitr scripts)
+#     docker build -t <registry>/patroni-pgbackrest:18 ../../patroni-image
+#   - entrypoint keeps the pod alive while Patroni is held stopped (pitr.hold on the PVC)
+#   - bootstrap method "pitr" (pgBackRest restore) is chosen only while pitr.request exists
+#   - WAL archiving + replica creation through pgBackRest, repo on S3 (MinIO)
+#   - no liveness probe: a held node must not be restarted by the kubelet
+# The postgres-exporter sidecar / ServiceMonitors from patroni_k8s.yaml can be added back unchanged.
+#
+# pgBackRest only talks to S3 over HTTPS: MinIO needs TLS (e.g. certs under /root/.minio/certs
+# or --certs-dir); a self-signed cert is fine with PGBACKREST_REPO1_STORAGE_VERIFY_TLS=n.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: patronidemo-pgbackrest
+type: Opaque
+stringData:
+  PGBACKREST_REPO1_S3_KEY: "change-me"
+  PGBACKREST_REPO1_S3_KEY_SECRET: "change-me"
+  # PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+  # PGBACKREST_REPO1_CIPHER_PASS: "change-me"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: patronidemo
+  labels:
+    application: patroni
+    cluster-name: patronidemo
+type: Opaque
+stringData:
+  superuser-password: change-me
+  replication-password: change-me
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patronidemo-config
+  labels: { application: patroni, cluster-name: patronidemo }
+spec:
+  clusterIP: None
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: patronidemo
+  labels: { application: patroni, cluster-name: patronidemo }
+spec:
+  replicas: 3
+  serviceName: patronidemo
+  selector:
+    matchLabels: { application: patroni, cluster-name: patronidemo }
+  template:
+    metadata:
+      labels: { application: patroni, cluster-name: patronidemo }
+    spec:
+      serviceAccountName: patronidemo
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        fsGroup: 999          # postgres group of the image, so the PVC is writable
+      containers:
+      - name: patronidemo
+        image: patroni-pgbackrest:18      # <registry>/patroni-pgbackrest:18
+        imagePullPolicy: IfNotPresent
+        readinessProbe:
+          httpGet: { scheme: HTTP, path: /readiness, port: 8008 }
+          initialDelaySeconds: 3
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        ports:
+        - { name: http, containerPort: 8008, protocol: TCP }
+        - { name: pg, containerPort: 5432, protocol: TCP }
+        volumeMounts:
+        - { name: pgdata, mountPath: /home/postgres/pgdata }
+        env:
+        - name: PITR_CONNECT_HOST
+          valueFrom: { fieldRef: { fieldPath: status.podIP } }
+        - name: PATRONI_KUBERNETES_POD_IP
+          valueFrom: { fieldRef: { fieldPath: status.podIP } }
+        - name: PATRONI_KUBERNETES_NAMESPACE
+          valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+        - { name: PATRONI_KUBERNETES_USE_CONFIGMAPS, value: "true" }
+        - { name: PATRONI_KUBERNETES_USE_ENDPOINTS, value: "false" }
+        - { name: PATRONI_KUBERNETES_BYPASS_API_SERVICE, value: "false" }
+        - { name: PATRONI_KUBERNETES_LABELS, value: "{application: patroni, cluster-name: patronidemo}" }
+        - { name: PATRONI_KUBERNETES_ROLE_LABEL, value: role }
+        - { name: PATRONI_SCOPE, value: patronidemo }
+        - name: PATRONI_NAME
+          valueFrom: { fieldRef: { fieldPath: metadata.name } }
+        - { name: PATRONI_SUPERUSER_USERNAME, value: postgres }
+        - name: PATRONI_SUPERUSER_PASSWORD
+          valueFrom: { secretKeyRef: { name: patronidemo, key: superuser-password } }
+        - { name: PATRONI_REPLICATION_USERNAME, value: standby }
+        - name: PATRONI_REPLICATION_PASSWORD
+          valueFrom: { secretKeyRef: { name: patronidemo, key: replication-password } }
+        - { name: PATRONI_POSTGRESQL_DATA_DIR, value: /home/postgres/pgdata/pgroot/data }
+        # pgBackRest (every option can be set as PGBACKREST_<OPTION>)
+        - { name: PGBACKREST_STANZA, value: main }
+        - { name: PGBACKREST_REPO1_TYPE, value: s3 }
+        - { name: PGBACKREST_REPO1_S3_ENDPOINT, value: minio }
+        - { name: PGBACKREST_REPO1_STORAGE_PORT, value: "9000" }
+        - { name: PGBACKREST_REPO1_S3_BUCKET, value: pgbackrest }
+        - { name: PGBACKREST_REPO1_S3_REGION, value: us-east-1 }
+        - { name: PGBACKREST_REPO1_S3_URI_STYLE, value: path }
+        - { name: PGBACKREST_REPO1_STORAGE_VERIFY_TLS, value: "n" }
+        - { name: PGBACKREST_REPO1_PATH, value: /patronidemo }
+        - { name: PGBACKREST_REPO1_RETENTION_FULL, value: "4" }
+        - { name: PGBACKREST_PG1_PATH, value: /home/postgres/pgdata/pgroot/data }
+        - { name: PGBACKREST_PG1_SOCKET_PATH, value: /var/run/postgresql }
+        - { name: PGBACKREST_LOG_LEVEL_FILE, value: "off" }
+        - { name: PGBACKREST_LOCK_PATH, value: /tmp/pgbackrest }
+        - { name: PGBACKREST_START_FAST, value: "y" }
+        - { name: PGBACKREST_COMPRESS_TYPE, value: zst }
+        - { name: PGBACKREST_PROCESS_MAX, value: "2" }
+        envFrom:
+        - secretRef: { name: patronidemo-pgbackrest }
+  volumeClaimTemplates:
+  - metadata:
+      name: pgdata
+      labels: { application: patroni, cluster-name: patronidemo }
+    spec:
+      storageClassName: standard
+      accessModes: ["ReadWriteOnce"]
+      resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: patronidemo
+  labels: { application: patroni, cluster-name: patronidemo }
+subsets: []
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patronidemo
+  labels: { application: patroni, cluster-name: patronidemo }
+spec:
+  type: ClusterIP
+  ports: [{ port: 5432, targetPort: 5432 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patronidemo-primary
+  labels: { application: patroni, cluster-name: patronidemo }
+spec:
+  type: ClusterIP
+  selector: { application: patroni, cluster-name: patronidemo, role: primary }
+  ports: [{ name: pg, port: 5432, targetPort: 5432 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: patronidemo-repl
+  labels: { application: patroni, cluster-name: patronidemo, role: replica }
+spec:
+  type: ClusterIP
+  selector: { application: patroni, cluster-name: patronidemo, role: replica }
+  ports: [{ port: 5432, targetPort: 5432 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patronidemo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: patronidemo
+rules:
+- apiGroups: [""]
+  resources: [configmaps]
+  # delete / deletecollection: patronictl remove (used by the PITR console)
+  verbs: [create, get, list, patch, update, watch, delete, deletecollection]
+- apiGroups: [""]
+  resources: [endpoints]
+  verbs: [get, patch, update, create, list, watch, delete, deletecollection]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, patch, update, watch]
+- apiGroups: [""]
+  resources: [services]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: patronidemo
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: patronidemo }
+subjects:
+- kind: ServiceAccount
+  name: patronidemo
+---
+# Daily backups: incr every day, full on Sunday. Runs pgbackrest inside the current leader pod.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: patronidemo-backup
+spec:
+  schedule: "0 1 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: patronidemo-backup
+          restartPolicy: Never
+          containers:
+          - name: backup
+            image: bitnami/kubectl:latest     # any image with kubectl
+            command: ["/bin/sh", "-c"]
+            args:
+            - |
+              set -e
+              TYPE=incr; [ "$(date +%u)" = 7 ] && TYPE=full
+              POD=$(kubectl get pods -l application=patroni,cluster-name=patronidemo,role=primary -o jsonpath='{.items[0].metadata.name}')
+              echo "backup type=$TYPE on $POD"
+              kubectl exec "$POD" -c patronidemo -- pgbackrest --stanza=main --type=$TYPE --log-level-console=info backup
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: patronidemo-backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: patronidemo-backup
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list]
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: patronidemo-backup
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: patronidemo-backup }
+subjects:
+- kind: ServiceAccount
+  name: patronidemo-backup

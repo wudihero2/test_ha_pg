@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ t.job_title.format(job.id) }}{% endblock %}
+{% block pagebar %}
+    <div class="cc-pagebar"><nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/jobs">{{ t.nav_jobs }}</a></li><li class="breadcrumb-item active">#{{ job.id }}</li></ol></nav></div>
+{% endblock %}
+{% block content %}
+<div id="job" data-job="{{ job.id }}" data-status="{{ job.status }}" data-last="{{ log[-1].seq if log else 0 }}">
+<div class="cc-panel mb-3">
+  <div class="cc-panel-head">{{ t.job_title.format(job.id) }}
+    <span id="job-status" class="ms-2">{{ m.job_status(job.status, t) }}</span>
+    <span id="job-live" class="ms-auto cc-live"{% if job.status != 'running' %} hidden{% endif %}><span class="cc-spin"></span>{{ t.job_live }}</span>
+  </div>
+  <div class="cc-panel-body">
+    <dl class="cc-kv">
+      <div><dt>{{ t.summary_cluster }}</dt><dd class="cc-mono">{{ job.cluster or "—" }}</dd></div>
+      <div><dt>{{ t.col_target }}</dt><dd>{{ m.job_target(job, t, fmt) }}</dd></div>
+      <div><dt>{{ t.summary_node }}</dt><dd class="cc-mono">{{ job.node }}</dd></div>
+      <div><dt>{{ t.col_user }}</dt><dd>{{ job.user }}</dd></div>
+      <div><dt>{{ t.col_created }}</dt><dd class="cc-num">{{ fmt(job.created_at) }}</dd></div>
+      <div><dt>{{ t.col_finished }}</dt><dd class="cc-num" id="job-finished">{{ fmt(job.finished_at) or '—' }}</dd></div>
+      <div><dt>{{ t.keep_old }}</dt><dd>{{ t.keep_old_yes if job.keep_old else t.keep_old_no }}</dd></div>
+    </dl>
+    <div id="job-message" class="alert {{ 'alert-success' if job.status == 'succeeded' else ('alert-warning' if job.status in ('warning', 'interrupted') else 'alert-danger') }} py-2 mb-0 mt-3"{% if not job.message and job.status != 'interrupted' %} hidden{% endif %}>{{ job.message }}{% if job.status == 'interrupted' %}<div class="mt-1">{{ t.interrupted_hint }}</div>{% endif %}</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-4">
+    <div class="cc-panel">
+      <div class="cc-panel-head">{{ t.steps_title }}</div>
+      <ol class="cc-steps" id="steps">
+        {% for s in steps %}
+        <li class="cc-step cc-step-{{ s.status }}" data-key="{{ s.key }}">
+          <span class="cc-step-dot"></span>
+          <div class="cc-step-body">
+            <div class="cc-step-title">{{ t.get('step_' ~ s.key) }}</div>
+            <div class="cc-step-meta"><span class="cc-step-st">{{ t.get('st_' ~ s.status) }}</span>
+              <span class="cc-step-time">{{ fmt(s.finished_at) or fmt(s.started_at) }}</span></div>
+            <div class="cc-step-note">{{ s.note }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  <div class="col-xl-8">
+    <div class="cc-panel">
+      <div class="cc-panel-head">{{ t.job_log }}</div>
+      <pre class="cc-log" id="log">{% for l in log -%}<span class="cc-log-line{% if l.line.startswith('ERROR') or l.line.startswith('ROLLBACK') %} cc-log-err{% elif l.line.startswith('WARNING') %} cc-log-warn{% elif l.line.startswith('──') %} cc-log-step{% endif %}"><span class="cc-log-ts">{{ fmt(l.at)[11:] }}</span>{{ l.line }}</span>{% endfor %}</pre>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ t.nav_audit }}{% endblock %}
+{% block content %}
+<div class="cc-panel">
+  <div class="cc-toolbar">
+    <form method="get" action="/audit" class="d-flex align-items-center gap-2 m-0">
+      <select class="form-select form-select-sm w-auto" name="action" data-autosubmit aria-label="{{ t.col_action }}">
+        <option value="">{{ t.all_actions }}</option>
+        {% for a in ('restore_request', 'restore_done', 'restore_warning', 'restore_failed', 'login', 'login_failed', 'logout') %}
+        <option value="{{ a }}"{% if action == a %} selected{% endif %}>{{ t.get('act_' ~ a) }}</option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="size" value="{{ size }}">
+    </form>
+    <span class="cc-help ms-auto">{{ t.audit_note }}</span>
+  </div>
+  <div class="table-responsive">
+  <table class="table cc-table align-middle">
+    <thead><tr><th class="cc-w-time">{{ t.col_time }}</th><th>{{ t.col_action }}</th><th>{{ t.col_user }}</th><th>{{ t.col_ip }}</th><th>{{ t.col_detail }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="cc-time">{{ fmt(r.at) }}</td>
+        <td><span class="cc-tone {{ 'cc-tone-danger' if r.action in ('restore_request', 'restore_failed', 'login_failed') else ('cc-tone-change' if r.action.startswith('restore') else 'cc-tone-muted') }}">{{ t.get('act_' ~ r.action) }}</span></td>
+        <td class="fw-semibold">{{ r.user }}</td>
+        <td class="cc-time">{{ r.ip or '—' }}</td>
+        <td class="cc-cfg">{% if r.detail and r.detail != '{}' %}{{ r.detail }}{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-center text-secondary py-5">{{ t.audit_empty }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="cc-pager">
+    <span class="cc-help">{{ t.page_of.format(page, pages, total) }}</span>
+    <form method="get" action="/audit" class="cc-pager-size">
+      <input type="hidden" name="action" value="{{ action }}">
+      <label class="cc-help">{{ t.per_page }}
+        <select class="form-select form-select-sm d-inline-block w-auto" name="size" data-autosubmit>
+          {% for n in (20, 50, 100, 200) %}<option value="{{ n }}"{% if n == size %} selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select></label>
+    </form>
+    <nav class="ms-auto" aria-label="pagination">
+      <ul class="pagination pagination-sm m-0">
+        <li class="page-item{% if page <= 1 %} disabled{% endif %}"><a class="page-link" href="/audit?page={{ page - 1 }}&size={{ size }}&action={{ action }}">‹ {{ t.prev }}</a></li>
+        <li class="page-item{% if page >= pages %} disabled{% endif %}"><a class="page-link" href="/audit?page={{ page + 1 }}&size={{ size }}&action={{ action }}">{{ t.next }} ›</a></li>
+      </ul>
+    </nav>
+  </div>
+</div>
+{% endblock %}

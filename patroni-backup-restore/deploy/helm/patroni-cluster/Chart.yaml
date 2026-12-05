@@ -1,0 +1,7 @@
+apiVersion: v2
+name: patroni-cluster
+description: One Patroni cluster (PostgreSQL 18 + pgBackRest on S3) ready for pitr-console. One release = one cluster.
+type: application
+version: 0.1.0
+appVersion: "18"
+keywords: [postgresql, patroni, pgbackrest]

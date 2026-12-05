@@ -1,0 +1,7 @@
+apiVersion: v2
+name: pitr-console
+description: Web console to view pgBackRest backups and run in-place point-in-time restores of Patroni clusters
+type: application
+version: 0.1.0
+appVersion: "1.1.0"
+keywords: [postgresql, patroni, pgbackrest, pitr, backup]

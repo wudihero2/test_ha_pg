@@ -1,0 +1,135 @@
+{{- $name := include "patroni.name" . -}}
+{{- $r := .Values.pgbackrest.repo -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "patroni.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  serviceName: {{ $name }}-headless
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels: {{- include "patroni.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "patroni.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsUser: 999          # postgres in the image
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+        # the container is named after the cluster: pitr-console execs into it by that name
+        - name: {{ $name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: patroni, containerPort: 8008 }
+            - { name: pg, containerPort: 5432 }
+          readinessProbe:
+            httpGet: { path: /readiness, port: patroni }
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: 5
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          # no livenessProbe: see values.yaml
+          volumeMounts:
+            - { name: pgdata, mountPath: /home/postgres/pgdata }
+          env:
+            - name: PITR_CONNECT_HOST
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: PATRONI_KUBERNETES_POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: PATRONI_KUBERNETES_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - { name: PATRONI_KUBERNETES_USE_CONFIGMAPS, value: "true" }
+            - { name: PATRONI_KUBERNETES_USE_ENDPOINTS, value: "false" }
+            - { name: PATRONI_KUBERNETES_BYPASS_API_SERVICE, value: "false" }
+            - { name: PATRONI_KUBERNETES_LABELS, value: {{ printf "{application: patroni, cluster-name: %s}" $name | quote }} }
+            - { name: PATRONI_KUBERNETES_ROLE_LABEL, value: role }
+            - { name: PATRONI_SCOPE, value: {{ $name | quote }} }
+            - name: PATRONI_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: PATRONI_SUPERUSER_USERNAME, value: postgres }
+            - name: PATRONI_SUPERUSER_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "patroni.pgSecret" . }}, key: superuser-password } }
+            - { name: PATRONI_REPLICATION_USERNAME, value: {{ .Values.postgres.replicationUsername | quote }} }
+            - name: PATRONI_REPLICATION_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "patroni.pgSecret" . }}, key: replication-password } }
+            - { name: PATRONI_POSTGRESQL_DATA_DIR, value: /home/postgres/pgdata/pgroot/data }
+            # pgBackRest: every option can be set as PGBACKREST_<OPTION>
+            - { name: PGBACKREST_STANZA, value: {{ .Values.pgbackrest.stanza | quote }} }
+            - { name: PGBACKREST_REPO1_TYPE, value: s3 }
+            - { name: PGBACKREST_REPO1_S3_ENDPOINT, value: {{ $r.s3.endpoint | quote }} }
+            - { name: PGBACKREST_REPO1_STORAGE_PORT, value: {{ $r.s3.port | quote }} }
+            - { name: PGBACKREST_REPO1_S3_BUCKET, value: {{ $r.s3.bucket | quote }} }
+            - { name: PGBACKREST_REPO1_S3_REGION, value: {{ $r.s3.region | quote }} }
+            - { name: PGBACKREST_REPO1_S3_URI_STYLE, value: {{ $r.s3.uriStyle | quote }} }
+            - { name: PGBACKREST_REPO1_STORAGE_VERIFY_TLS, value: {{ ternary "y" "n" $r.s3.verifyTls | quote }} }
+            - { name: PGBACKREST_REPO1_PATH, value: {{ $r.path | default (printf "/%s" $name) | quote }} }
+            - { name: PGBACKREST_REPO1_RETENTION_FULL, value: {{ $r.retentionFull | quote }} }
+            {{- if $r.cipherPass }}
+            - { name: PGBACKREST_REPO1_CIPHER_TYPE, value: aes-256-cbc }
+            {{- end }}
+            - { name: PGBACKREST_PG1_PATH, value: /home/postgres/pgdata/pgroot/data }
+            - { name: PGBACKREST_PG1_SOCKET_PATH, value: /var/run/postgresql }
+            - { name: PGBACKREST_LOG_LEVEL_FILE, value: "off" }
+            - { name: PGBACKREST_LOCK_PATH, value: /tmp/pgbackrest }
+            - { name: PGBACKREST_START_FAST, value: "y" }
+            - { name: PGBACKREST_COMPRESS_TYPE, value: {{ .Values.pgbackrest.compressType | quote }} }
+            - { name: PGBACKREST_PROCESS_MAX, value: {{ .Values.pgbackrest.processMax | quote }} }
+            {{- range $k, $v := .Values.pgbackrest.extraEnv }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+            {{- with .Values.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
+          envFrom:
+            - secretRef: { name: {{ include "patroni.repoSecret" . }} }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.affinity }}
+      affinity: {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if eq .Values.podAntiAffinity "hard" }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {{- include "patroni.selectorLabels" . | nindent 18 }}
+      {{- else if eq .Values.podAntiAffinity "soft" }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: {{- include "patroni.selectorLabels" . | nindent 20 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+        labels: {{- include "patroni.selectorLabels" . | nindent 10 }}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.storage.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.storage.size }}

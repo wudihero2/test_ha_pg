@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pitr-console.fullname" . }}
+  labels: {{- include "pitr-console.labels" . | nindent 4 }}
+spec:
+  # Always 1: a restore job runs as a thread inside the console process, with its state in SQLite.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "pitr-console.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "pitr-console.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        # only a changed secretKey restarts the pod: users.txt is re-read at every login, and a restart
+        # in the middle of a restore marks the job interrupted
+        checksum/secret-key: {{ .Values.secretKey | sha256sum | trunc 16 }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      serviceAccountName: {{ include "pitr-console.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # a restore must not be cut off by a rollout; the job is marked interrupted if it is
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: console
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: PITR_EXECUTOR, value: k8s }
+            - { name: PITR_K8S_NAMESPACE, value: {{ include "pitr-console.targetNamespace" . | quote }} }
+            - { name: PITR_K8S_SELECTOR, value: {{ .Values.discovery.selector | quote }} }
+            - { name: PITR_K8S_CLUSTER_LABEL, value: {{ .Values.discovery.clusterLabel | quote }} }
+            - { name: PITR_K8S_CONTAINER, value: {{ .Values.discovery.container | quote }} }
+            - { name: PITR_CLUSTERS, value: {{ join "," .Values.discovery.allowClusters | quote }} }
+            - { name: PITR_STANZA, value: {{ .Values.discovery.stanza | quote }} }
+            - { name: PITR_ENV_LABEL, value: {{ .Values.envLabel | quote }} }
+            - { name: PITR_TZ, value: {{ .Values.timezone | quote }} }
+            - { name: PITR_SESSION_HOURS, value: {{ .Values.sessionHours | quote }} }
+            - { name: PITR_RESTORE_TIMEOUT, value: {{ .Values.timeouts.restore | quote }} }
+            - { name: PITR_BACKUP_TIMEOUT, value: {{ .Values.timeouts.backup | quote }} }
+            - { name: PITR_REPLICA_TIMEOUT, value: {{ .Values.timeouts.replica | quote }} }
+            - { name: PITR_USERS_FILE, value: /etc/pitr-console/users.txt }
+            - { name: PITR_DATA_DIR, value: /var/lib/pitr-console }
+            - name: PITR_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "pitr-console.secretName" . }}, key: PITR_SECRET_KEY }
+            {{- with .Values.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
+          volumeMounts:
+            - { name: users, mountPath: /etc/pitr-console, readOnly: true }
+            - { name: data, mountPath: /var/lib/pitr-console }
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 6
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: users
+          secret:
+            secretName: {{ include "pitr-console.usersSecretName" . }}
+            defaultMode: 0440
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "pitr-console.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

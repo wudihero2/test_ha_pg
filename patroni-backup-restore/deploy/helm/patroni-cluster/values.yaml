@@ -1,0 +1,76 @@
+# One release = one Patroni cluster. Several releases can share a namespace:
+#   helm install orders  ./patroni-cluster -f orders.yaml
+#   helm install billing ./patroni-cluster -f billing.yaml
+# pitr-console finds them all from the labels application=patroni, cluster-name=<clusterName>.
+
+clusterName: ""           # Patroni scope and the name shown in the console; default: the release name
+replicas: 3
+
+image:
+  repository: patroni-pgbackrest    # built from patroni-backup-restore/patroni-image
+  tag: "18"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# PostgreSQL users. Empty passwords are generated once and kept across upgrades.
+postgres:
+  superuserPassword: ""
+  replicationUsername: standby
+  replicationPassword: ""
+  existingSecret: ""      # keys superuser-password, replication-password
+
+storage:
+  size: 20Gi
+  storageClass: ""        # "" = cluster default
+
+pgbackrest:
+  stanza: main
+  repo:
+    s3:
+      endpoint: minio     # pgBackRest only talks HTTPS to S3: MinIO needs TLS (self-signed is fine with verifyTls false)
+      port: 9000
+      bucket: pgbackrest
+      region: us-east-1
+      uriStyle: path
+      verifyTls: false
+      key: ""
+      keySecret: ""
+      existingSecret: ""  # keys PGBACKREST_REPO1_S3_KEY, PGBACKREST_REPO1_S3_KEY_SECRET (and the cipher pass below)
+    path: ""              # default /<clusterName>: every cluster needs its own path (or bucket)
+    retentionFull: 4
+    cipherPass: ""        # set to encrypt the repo (aes-256-cbc); cannot be changed afterwards
+  processMax: 2
+  compressType: zst
+  extraEnv: {}            # any other pgBackRest option as PGBACKREST_<OPTION>: value
+
+# Daily backup: runs pgbackrest inside the current primary pod
+backup:
+  enabled: true
+  schedule: "0 1 * * *"
+  fullOnWeekday: 7        # 1-7 (date +%u); the other days are incremental
+  timeZone: ""            # e.g. Asia/Taipei (CronJob timeZone, K8s 1.27+)
+  image:
+    repository: alpine/kubectl
+    tag: "1.34.1"
+  resources: {}
+
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { memory: 2Gi }
+
+# Patroni is not killed by a liveness probe on purpose: while pitr-console holds a node stopped
+# for a restore, the pod has to stay up. Readiness only takes it out of the services.
+readinessProbe:
+  initialDelaySeconds: 3
+  periodSeconds: 10
+  failureThreshold: 3
+
+terminationGracePeriodSeconds: 60
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+# spread the nodes over different hosts when possible
+affinity: {}
+podAntiAffinity: soft     # soft | hard | none
+extraEnv: []

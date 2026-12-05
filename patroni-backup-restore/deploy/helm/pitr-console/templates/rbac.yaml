@@ -1,0 +1,33 @@
+# Everything the console does on a node goes through pods/exec (as the postgres user, inside the
+# Patroni container); it needs no access to secrets, configmaps or the StatefulSets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pitr-console.fullname" . }}
+  namespace: {{ include "pitr-console.targetNamespace" . }}
+  labels: {{- include "pitr-console.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "pitr-console.fullname" . }}
+  namespace: {{ include "pitr-console.targetNamespace" . }}
+  labels: {{- include "pitr-console.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "pitr-console.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "pitr-console.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}

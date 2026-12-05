@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ t.nav_jobs }}{% endblock %}
+{% block content %}
+<div class="cc-panel">
+  <div class="table-responsive">
+  <table class="table cc-table align-middle">
+    <thead><tr>
+      <th class="cc-w-idx">{{ t.col_job }}</th><th>{{ t.summary_cluster }}</th><th>{{ t.col_created }}</th><th>{{ t.col_user }}</th><th>{{ t.col_target }}</th>
+      <th>{{ t.col_node }}</th><th>{{ t.col_status }}</th><th>{{ t.col_finished }}</th><th>{{ t.col_message }}</th>
+    </tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr>
+        <td class="cc-name"><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
+        <td class="cc-mono">{{ j.cluster or '—' }}</td>
+        <td class="cc-time">{{ fmt(j.created_at) }}</td>
+        <td class="fw-semibold text-nowrap">{{ j.user }}</td>
+        <td class="text-nowrap">{{ m.job_target(j, t, fmt) }}</td>
+        <td class="cc-mono">{{ j.node }}</td>
+        <td>{{ m.job_status(j.status, t) }}</td>
+        <td class="cc-time">{{ fmt(j.finished_at) }}</td>
+        <td class="cc-help cc-msg">{{ j.message }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="text-center text-secondary py-5">{{ t.no_jobs }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

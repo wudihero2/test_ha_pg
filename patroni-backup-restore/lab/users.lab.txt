@@ -1,0 +1,3 @@
+# LAB ONLY. admin / admin-lab-pass, viewer / viewer-lab-pass
+admin:admin:scrypt:32768:8:1$ERa0ystdjxqfnoSp$026e26347ba3b7e2b4e589393aa62261e0f687fa714d3f68668eb8f8d32112e0a020939dcebe9a0a8689af06caad73b7d818bc9987de751aef145ca574fe9d57
+viewer:viewer:scrypt:32768:8:1$Mqp8upABAkXjiRvL$a720c001f433475ceb8e1fad4803ec36f78288dfa9b70621e3ca0a5eb8225f13c4f80d989f0fd9fb95ffc6f1be5d8521acfb825ed8f9bbd2e5a1612db91b7823

@@ -1,0 +1,29 @@
+pitr-console {{ .Chart.AppVersion }} is installed.
+
+Patroni clusters are discovered in namespace "{{ include "pitr-console.targetNamespace" . }}" from pods with
+  {{ .Values.discovery.selector }} and a "{{ .Values.discovery.clusterLabel }}" label (its value is the cluster name).
+{{- with .Values.discovery.allowClusters }}
+Only these clusters are shown: {{ join ", " . }}
+{{- end }}
+
+Open it:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}/
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pitr-console.fullname" . }} 8080:{{ .Values.service.port }}
+  open http://localhost:8080
+{{- end }}
+
+Check what it sees:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Requirements on each Patroni cluster (the patroni-cluster chart does all of this):
+  - the patroni-pgbackrest image (pitr.hold / pitr.request support), no liveness probe
+  - its ServiceAccount may delete configmaps (patronictl remove)
+  - at least one pgBackRest backup in the repo
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence is disabled: the audit log and job history are lost when the pod restarts.
+{{- end }}

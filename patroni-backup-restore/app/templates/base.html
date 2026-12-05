@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="{{ t.html_lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ t.nav_overview }}{% endblock %} ｜ {{ t.app_name }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='bootstrap.min.css') }}?v={{ asset_ver }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ asset_ver }}">
+<link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}?v={{ asset_ver }}" type="image/svg+xml">
+</head>
+<body>
+{% block body %}
+<header class="cc-header">
+  <div class="cc-header-inner d-flex align-items-center">
+    <button class="btn cc-menu-btn d-lg-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#cc-sidebar" aria-controls="cc-sidebar" aria-label="{{ t.menu }}">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
+    </button>
+    <a class="cc-brand" href="/">
+      <span class="cc-mark">{{ t.mark }}</span>
+      <span><span class="cc-brand-title d-block">{{ t.app_name }}</span><span class="cc-brand-sub d-block">{{ t.app_sub }}</span></span>
+    </a>
+    {% if env_label %}<span class="cc-env ms-3 {{ 'cc-env-prod' if env_prod else 'cc-env-other' }}">{{ env_label }}</span>{% endif %}
+    {% if nav %}
+    <form method="get" action="/cluster" class="cc-cluster ms-auto m-0">
+      <label class="cc-cluster-k" for="cc-cluster-sel">{{ t.summary_cluster }}</label>
+      <select id="cc-cluster-sel" class="cc-cluster-sel" name="name" data-autosubmit{% if not clusters %} disabled{% endif %}>
+        {% for c in clusters %}<option value="{{ c }}"{% if c == cur %} selected{% endif %}>{{ c }}</option>{% else %}<option>—</option>{% endfor %}
+      </select>
+      <span class="cc-cluster-k d-none d-md-inline">Runtime</span><span class="cc-cluster-v d-none d-md-inline">{{ 'Kubernetes' if cfg.executor == 'k8s' else 'Docker' }}</span>
+    </form>
+    {% endif %}
+  </div>
+</header>
+<div class="cc-shell">
+  <div class="cc-side">
+    <aside class="offcanvas-lg offcanvas-start cc-sidebar" tabindex="-1" id="cc-sidebar" aria-label="{{ t.menu }}">
+      <div class="offcanvas-header d-lg-none">
+        <span class="fw-semibold">{{ t.menu }}</span>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#cc-sidebar" aria-label="Close"></button>
+      </div>
+      <div class="offcanvas-body d-flex flex-column p-0">
+        <nav class="cc-nav">
+          <div class="cc-nav-section">{{ t.nav_ops }}</div>
+          <a class="cc-nav-link{% if active == 'overview' %} active{% endif %}" href="/">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="10" cy="5" rx="6" ry="2.2"/><path d="M4 5v10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/></svg>{{ t.nav_overview }}</a>
+          {% if nav.is_admin %}
+          <a class="cc-nav-link{% if active == 'restore' %} active{% endif %}" href="/restore">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7"/><path d="M3 3.5v3.5h3.5M10 6.5V10l2.5 1.8"/></svg>{{ t.nav_restore }}</a>
+          {% endif %}
+          <a class="cc-nav-link{% if active == 'jobs' %} active{% endif %}" href="/jobs">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3" width="13" height="14" rx="1"/><path d="M7 7h6M7 10h6M7 13h4"/></svg>{{ t.nav_jobs }}</a>
+          {% if nav.is_admin %}
+          <div class="cc-nav-section">{{ t.nav_system }}</div>
+          <a class="cc-nav-link{% if active == 'audit' %} active{% endif %}" href="/audit">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h6l3 3v11H6z"/><path d="M12 3v3h3M8.5 10h4M8.5 13h4"/></svg>{{ t.nav_audit }}</a>
+          {% endif %}
+        </nav>
+        <div class="cc-foot mt-auto">
+          <div class="cc-me">
+            <span class="cc-me-who">
+              <span class="cc-avatar">{{ nav.initial }}</span>
+              <span class="cc-me-text">
+                <span class="cc-me-name">{{ nav.user }}</span>
+                <span class="cc-me-role">{{ nav.role_label }}</span>
+              </span>
+            </span>
+            <form method="post" action="/logout" class="m-0">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="cc-me-logout" title="{{ t.logout }}" aria-label="{{ t.logout }}">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 4H4.5v12H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5"/></svg>
+              </button>
+            </form>
+          </div>
+          <div class="cc-foot-meta">
+            <span class="cc-lang-links" aria-label="{{ t.language }}">
+              <a href="/lang/zh-TW"{% if t.html_lang == 'zh-Hant' %} class="active" aria-current="true"{% endif %}>中文</a>
+              <span aria-hidden="true">·</span>
+              <a href="/lang/en"{% if t.html_lang == 'en' %} class="active" aria-current="true"{% endif %}>English</a>
+            </span>
+            <form method="get" action="/tz" class="ms-auto m-0">
+              <select class="cc-tz" name="tz" data-autosubmit aria-label="{{ t.time_zone }}" title="{{ t.time_zone }}">
+                {% for z in zones %}<option value="{{ z }}"{% if z == nav.tz %} selected{% endif %}>{{ z }}</option>{% endfor %}
+              </select>
+            </form>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <div class="cc-content">
+{% block pagebar %}{% endblock %}
+    <main class="cc-main">
+      {% if active != 'jobs' %}{% for r in running %}
+      <div class="alert alert-warning d-flex align-items-center py-2">
+        <span class="cc-spin me-2" aria-hidden="true"></span>
+        <span>{{ t.running_banner.format(r.id, r.cluster) }}</span>
+        <a class="ms-auto btn btn-sm btn-outline-dark" href="/jobs/{{ r.id }}">{{ t.view_progress }}</a>
+      </div>
+      {% endfor %}{% endif %}
+      {% if nav and not clusters %}
+      <div class="alert alert-danger py-2">{{ t.no_clusters }}{% if discover_err %}<div class="cc-mono small mt-1">{{ discover_err }}</div>{% endif %}</div>
+      {% endif %}
+{% block content %}{% endblock %}
+    </main>
+    <footer class="cc-footer">
+      <span>{{ t.app_name }} v{{ version }}</span>
+      <span class="ms-auto">{{ t.footer_notice }}</span>
+    </footer>
+  </div>
+</div>
+{% endblock %}
+<script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}?v={{ asset_ver }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v={{ asset_ver }}"></script>
+</body>
+</html>

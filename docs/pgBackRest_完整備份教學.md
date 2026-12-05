@@ -659,7 +659,7 @@ postgresql:
   pgbackrest:
     command: pgbackrest --stanza=main --delta restore
     keep_data: true
-    no_master: true
+    no_leader: true      # Patroni 4 起改名；舊名 no_master 會被當成參數傳給 pgbackrest 而失敗
     no_params: true
   # WAL 歸檔
   recovery_conf:
@@ -690,14 +690,14 @@ create_replica_methods:
 pgbackrest:
   command: pgbackrest --stanza=main --delta restore
   keep_data: true
-  no_master: true
+  no_leader: true
   no_params: true
 ```
 | 欄位 | 意思 |
 |------|------|
 | `command` | 真正要跑的指令：用 stanza `main` 把備份 restore 到新節點。`--delta` = 只還原有差異的檔案，加速。 |
 | `keep_data: true` | 還原前**不要先清空資料目錄**，搭配 `--delta` 只覆蓋不一致的檔案，不用整個砍掉重來。 |
-| `no_master: true` | 這方法**不需要 primary 在線上**也能執行（資料從 repo 拉）。這正是它比 basebackup 好的地方——primary 掛了也能重建 replica。 |
+| `no_leader: true` | （Patroni 3 以前叫 `no_master`）這方法**不需要 primary 在線上**也能執行（資料從 repo 拉）。這正是它比 basebackup 好的地方——primary 掛了也能重建 replica。 |
 | `no_params: true` | 叫 Patroni **不要自動附加它預設的一堆參數**，完全以你 `command` 裡寫的為準，避免衝突。 |
 
 **`recovery_conf` → `restore_command`**

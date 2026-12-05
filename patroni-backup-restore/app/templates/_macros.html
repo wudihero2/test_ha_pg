@@ -1,0 +1,25 @@
+{% macro size(n) -%}
+{%- if n is none -%}—{%- elif n >= 1073741824 -%}{{ '%.2f'|format(n / 1073741824) }} GB
+{%- elif n >= 1048576 -%}{{ '%.1f'|format(n / 1048576) }} MB
+{%- elif n >= 1024 -%}{{ '%.0f'|format(n / 1024) }} KB
+{%- else -%}{{ n }} B{%- endif -%}
+{%- endmacro %}
+
+{% macro duration(s, t) -%}
+{%- if s is none -%}—{%- elif s >= 3600 -%}{{ s // 3600 }}h {{ (s % 3600) // 60 }}m
+{%- elif s >= 60 -%}{{ s // 60 }}m {{ s % 60 }}s{%- else -%}{{ s }}{{ t.sec }}{%- endif -%}
+{%- endmacro %}
+
+{% macro btype(ty, t) -%}
+<span class="cc-btype cc-btype-{{ ty }}">{{ t.get('type_' ~ ty) }}</span>
+{%- endmacro %}
+
+{% macro job_status(s, t) -%}
+<span class="cc-jst cc-jst-{{ s }}">{{ t.get('job_' ~ s) }}</span>
+{%- endmacro %}
+
+{% macro job_target(j, t, fmt) -%}
+{%- if j.target_type == 'time' -%}<span class="cc-mono" title="{{ j.target }}">{{ fmt(j.target) }}</span>
+{%- elif j.target_type == 'immediate' -%}{{ t.target_backup.format(j.backup_set) }}
+{%- else -%}{{ t.target_latest }}{%- endif -%}
+{%- endmacro %}

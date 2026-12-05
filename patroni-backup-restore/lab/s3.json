@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "pgbackrest",
+      "credentials": [{ "accessKey": "pgbackrest", "secretKey": "pgbackrest-lab-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ t.nav_overview }}{% endblock %}
+{% block content %}
+{% set v = d.view %}
+{% set arch_bad = d.arch and d.arch.failed_time and (not d.arch.last_time or d.arch.failed_time > d.arch.last_time) %}
+
+{% if d.info_err %}<div class="alert alert-danger py-2"><strong>{{ t.repo_error }}</strong><div class="cc-mono small mt-1">{{ d.info_err }}</div></div>{% endif %}
+{% if arch_bad %}<div class="alert alert-warning py-2">{{ t.archive_failed }}: <span class="cc-mono">{{ d.arch.failed_wal }}</span> {{ fmt(d.arch.failed_time) }}</div>{% endif %}
+
+<div class="cc-panel mb-3">
+  <div class="cc-sum">
+    <div class="cc-sum-item">
+      <div class="cc-sum-k">{{ t.stat_health }}</div>
+      <div class="cc-sum-v"><span class="cc-health cc-health-{{ v.health }}">{{ t.get('health_' ~ v.health) }}</span></div>
+    </div>
+    <div class="cc-sum-item">
+      <div class="cc-sum-k">{{ t.summary_cluster }}</div>
+      <div class="cc-sum-v"><span class="cc-mono">{{ cur or '—' }}</span>{% if stanza %} <span class="cc-sum-sub">stanza {{ stanza }}</span>{% endif %}</div>
+    </div>
+    <div class="cc-sum-item">
+      <div class="cc-sum-k">{{ t.stat_leader }} / Timeline</div>
+      <div class="cc-sum-v"><span class="cc-mono">{{ v.leader or '—' }}</span> <span class="cc-sum-sub">TL {{ v.timeline or '—' }}</span></div>
+    </div>
+    <div class="cc-sum-item cc-sum-wide">
+      <div class="cc-sum-k">{{ t.stat_window }}
+        <span class="cc-info" tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ t.window_hint }}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.01"/></svg></span></div>
+      <div class="cc-sum-v">{{ fmt(d.window_from) or '—' }} ～ {{ fmt(d.window_to) or '—' }}</div>
+    </div>
+    <div class="cc-sum-item cc-sum-end">
+      <a class="btn btn-sm btn-outline-primary" href="/">{{ t.refresh }}</a>
+    </div>
+  </div>
+  <div class="cc-nodes">
+    {% for n in v.nodes %}
+    <div class="cc-node">
+      <span class="cc-mono fw-semibold">{{ n.name }}</span>
+      {% if n.role %}<span class="cc-role cc-role-{{ n.role }}">{{ t.get('role_' ~ n.role) }}</span>{% endif %}
+      <span class="cc-status {{ 'cc-status-on' if n.state in ('running', 'streaming') else ('cc-status-warn' if n.reachable else 'cc-status-bad') }}"
+        {% if n.error and not n.reachable %}title="{{ n.error[:300] }}"{% endif %}>{{ n.state if n.reachable else t.unreachable }}</span>
+      {% if n.lag %}<span class="cc-help">{{ t.col_lag }} {{ n.lag }}</span>{% endif %}
+      {% if n.hold %}<span class="cc-tag cc-tag-warn">{{ t.flag_hold }}</span>{% endif %}
+      {% if n.request %}<span class="cc-tag cc-tag-info">{{ t.flag_request }}</span>{% endif %}
+    </div>
+    {% else %}
+    <span class="cc-help">—</span>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="cc-panel">
+  <div class="cc-panel-head">{{ t.panel_backups }} <span class="cc-count">{{ d.backups|length }}</span>
+    {% if d.status and d.status.code != 0 %}<span class="ms-auto cc-status cc-status-bad">{{ d.status.message }}</span>{% endif %}
+  </div>
+  <div class="table-responsive">
+  <table class="table cc-table align-middle mb-0">
+    <thead><tr>
+      <th>{{ t.col_stop }}</th><th>{{ t.col_type }}</th><th>{{ t.col_label }}</th>
+      <th class="text-end">{{ t.col_dbsize }}</th>
+      {% if nav.is_admin %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for b in d.backups %}
+      <tr{% if not b.current_db %} class="cc-off"{% endif %}>
+        <td class="cc-num text-nowrap">{{ fmt(b.stop) }}</td>
+        <td>{{ m.btype(b.type, t) }}</td>
+        <td class="cc-mono text-nowrap" title="WAL {{ b.wal_start }} – {{ b.wal_stop }} · {{ m.duration(b.duration, t)|trim }} · repo {{ m.size(b.repo_delta)|trim }}">{{ b.label }}{% if not b.current_db %} <span class="cc-help">({{ t.older_db }})</span>{% endif %}</td>
+        <td class="text-end cc-num">{{ m.size(b.size) }}</td>
+        {% if nav.is_admin %}<td class="text-end">{% if b.current_db %}<a class="btn btn-sm btn-outline-primary text-nowrap" href="/restore?set={{ b.label|urlencode }}">{{ t.restore_here }}</a>{% endif %}</td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="text-center text-secondary py-4">{{ t.no_backups }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
