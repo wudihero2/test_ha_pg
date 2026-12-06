@@ -2,9 +2,11 @@
 {% import "_macros.html" as m %}
 {% block title %}{{ t.nav_restore }}{% endblock %}
 {% block content %}
+<div class="mb-3">{{ m.back_link(url_for('overview'), t.back_to_overview) }}</div>
 {% set ttype = form.get('target_type', 'time') %}
 {% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
-{% if busy %}<div class="alert alert-secondary py-2">{{ t.job_running_block }}</div>{% endif %}
+{% if busy %}<div class="alert alert-secondary py-2">{{ t.job_running_block }} {{ m.job_link(busy.id, t) }}</div>{% endif %}
+{% if may_request %}<div class="alert alert-info py-2">{{ t.flow_hint.format(ttl) }}</div>{% elif may_emergency %}<div class="alert alert-danger py-2">{{ t.flow_hint_emergency_only }}</div>{% endif %}
 {% if not d.backups %}<div class="alert alert-danger py-2">{{ t.need_backup }}{% if d.info_err %}<div class="cc-mono small mt-1">{{ d.info_err }}</div>{% endif %}</div>{% endif %}
 
 <div class="row g-3">
@@ -17,7 +19,7 @@
     <div class="cc-row cc-row-top">
       <div class="cc-row-label">{{ t.restore_target }}</div>
       <div class="cc-row-ctl">
-        <div class="cc-choices">
+        <div class="cc-choices" data-tour="10" data-tour-text="{{ t.tour_restore_target }}">
           {% for k in ('time', 'latest', 'immediate') %}
           <label class="cc-radio-card">
             <input type="radio" name="target_type" value="{{ k }}"{% if ttype == k %} checked{% endif %} data-target-type>
@@ -51,21 +53,45 @@
       <div class="cc-row-label"><label for="node">{{ t.restore_node }}</label>
         <span class="cc-info" tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ t.restore_node_help }}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.01"/></svg></span></div>
       <div class="cc-row-ctl">
-        <select class="form-select cc-ctl" id="node" name="node">
+        <select class="form-select cc-ctl" id="node" name="node" data-tour="11" data-tour-text="{{ t.tour_restore_node }}">
           {% for n in d.view.nodes %}
           <option value="{{ n.name }}"{% if form.get('node', default_node) == n.name %} selected{% endif %}>{{ n.name }}{% if n.role == 'leader' %} (Leader){% endif %}</option>
           {% endfor %}
         </select>
       </div>
     </div>
+    <div class="cc-row cc-row-top">
+      <div class="cc-row-label"><label for="reason" class="cc-req">{{ t.reason }}</label></div>
+      <div class="cc-row-ctl">
+        <textarea class="form-control cc-ctl" id="reason" name="reason" data-tour="12" data-tour-text="{{ t.tour_restore_reason }}" rows="2" maxlength="2000" placeholder="{{ t.reason_ph }}">{{ form.get('reason', '') }}</textarea>
+      </div>
+    </div>
+    <div class="cc-row">
+      <div class="cc-row-label"><label for="ticket">{{ t.ticket }}</label></div>
+      <div class="cc-row-ctl"><input class="form-control cc-ctl" id="ticket" name="ticket" maxlength="100" value="{{ form.get('ticket', '') }}" placeholder="CHG-12345"></div>
+    </div>
+    {% if may_emergency %}
+    <div class="cc-row cc-row-top">
+      <div class="cc-row-label"><label for="emergency">{{ t.emergency_mode }}</label></div>
+      <div class="cc-row-ctl">
+        {% if may_request %}
+        <div class="form-switch"><input class="form-check-input" type="checkbox" role="switch" id="emergency" name="emergency" value="1"{% if form.get('emergency') == '1' %} checked{% endif %}></div>
+        {% else %}
+        <input type="hidden" id="emergency" name="emergency" value="1">
+        {% endif %}
+        <div class="cc-help text-danger mt-1">{{ t.emergency_help }}</div>
+      </div>
+    </div>
+    {% endif %}
     <div class="cc-row">
       <div class="cc-row-label"><label for="keep_old">{{ t.keep_old }}</label>
         <span class="cc-info" tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ t.keep_old_help }}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.01"/></svg></span></div>
       <div class="cc-row-ctl"><div class="form-switch"><input class="form-check-input" type="checkbox" role="switch" id="keep_old" name="keep_old" value="1"{% if not form or form.get('keep_old') == '1' %} checked{% endif %}></div></div>
     </div>
   </div>
-  <div class="cc-panel-foot">
-    <button type="button" class="btn btn-danger" data-open-confirm{% if busy or not d.backups %} disabled{% endif %}>{{ t.start_restore }}</button>
+  <div class="cc-panel-foot flex-wrap">
+    {{ m.back_link(url_for('overview'), t.back_to_overview, small=false) }}
+    <button type="button" class="btn btn-danger" data-open-confirm data-tour="13" data-tour-text="{{ t.tour_restore_submit }}"{% if busy or not d.backups %} disabled{% endif %}>{{ t.submit_request if may_request else t.start_emergency }}</button>
   </div>
 
   <div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-title" aria-hidden="true">
@@ -79,7 +105,10 @@
             <dt>{{ t.summary_target }}</dt><dd id="sum-target" class="cc-mono"></dd>
             <dt>{{ t.summary_node }}</dt><dd id="sum-node" class="cc-mono"></dd>
             <dt>{{ t.keep_old }}</dt><dd id="sum-keep"></dd>
+            <dt>{{ t.reason }}</dt><dd id="sum-reason" class="cc-prewrap"></dd>
           </dl>
+          <div id="sum-mode-request" class="alert alert-info py-2 small">{{ t.confirm_request_note }}</div>
+          <div id="sum-mode-emergency" class="alert alert-danger py-2 small" hidden>{{ t.confirm_emergency_note }}</div>
           <ul class="cc-help mb-3">
             <li>{{ t.impact_1 }}</li><li>{{ t.impact_2 }}</li>
           </ul>
@@ -88,7 +117,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.confirm_cancel }}</button>
-          <button class="btn btn-danger" id="confirm-go" disabled>{{ t.confirm_go }}</button>
+          <button class="btn btn-danger" id="confirm-go" disabled data-label-request="{{ t.submit_request_go }}" data-label-emergency="{{ t.confirm_go_emergency }}">{{ t.submit_request_go }}</button>
         </div>
       </div>
     </div>
@@ -106,12 +135,12 @@
       </ol>
     </div>
   </div>
-  <div class="cc-panel">
-    <div class="cc-panel-head">{{ t.steps_title }}</div>
+  <details class="cc-panel cc-disclosure">
+    {{ m.disclosure(t.steps_title, t) }}
     <ol class="cc-steplist">
       {% for s in steps %}<li>{{ t.get('step_' ~ s) }}</li>{% endfor %}
     </ol>
-  </div>
+  </details>
 </div>
 </div>
 {% endblock %}

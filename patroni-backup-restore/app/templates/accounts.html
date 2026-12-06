@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_table.html" as tbl %}
+{% import "_macros.html" as m %}
+{% block title %}{{ t.nav_accounts }}{% endblock %}
+{% block content %}
+{% if saved %}<div class="alert alert-success py-2" role="status">{{ t.account_saved }}</div>{% endif %}
+{% if temp %}<div class="alert alert-success py-2">{{ t.account_created.format(temp[0]) }} <code class="cc-temp-pw">{{ temp[1] }}</code><div class="cc-help mt-1">{{ t.temp_pw_hint }}</div></div>{% endif %}
+
+<div class="cc-panel mb-3">
+  <div class="cc-toolbar"><span class="cc-help">{{ t.table_rows.format(accounts|length) }}</span><button type="button" class="btn btn-sm btn-primary ms-auto" data-bs-toggle="modal" data-bs-target="#account-create" data-tour="10" data-tour-text="{{ t.tour_accounts_new }}">{{ t.account_new }}</button></div>
+  {{ tbl.chips(table, t) }}
+  <div class="table-responsive">
+  <table class="table cc-table align-middle mb-0">
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}<th></th></tr></thead>
+    <tbody>
+    {% for a in accounts %}
+      <tr{% if a.status == 'disabled' %} class="cc-off"{% endif %}>
+        <td><span class="cc-mono fw-semibold">{{ a.name }}</span>{% if a.display %} <span class="cc-help">{{ a.display }}</span>{% endif %}
+          {% if a.status == 'pending' and a.row.note %}<div class="cc-help">「{{ a.row.note }}」</div>{% endif %}</td>
+        <td><span class="cc-acct cc-acct-{{ a.status }}">{{ t.get('acct_' ~ a.status) }}</span>{% if a.must_change and a.status == 'active' %} <span class="cc-tag cc-tag-warn">{{ t.must_change_short }}</span>{% endif %}</td>
+        <td>{% for r in a.roles|sort %}{{ m.role_tag(r, t) }}{% else %}<span class="cc-help">—</span>{% endfor %}</td>
+        <td class="cc-mono">{{ a.clusters|sort|join(', ') }}</td>
+        <td class="cc-num">{{ fmt(a.row.last_login) or '—' }}</td>
+        <td class="cc-num">{{ fmt(a.row.created_at) }} <span class="cc-help">{{ a.row.created_by }}</span></td>
+        <td class="text-end"><button type="button" class="btn btn-sm {{ 'btn-primary' if a.status == 'pending' else 'btn-outline-primary' }}" data-bs-toggle="modal" data-bs-target="#account-editor" data-account-url="{{ url_for('account_edit', name=a.name, dialog=1) }}" data-tour="30" data-tour-text="{{ t.tour_accounts_edit }}">{{ t.acct_review if a.status == 'pending' else t.edit }}</button></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="text-center text-secondary py-4">{{ t.pg_empty }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% call m.modal('account-create', t.account_new, t, large=true, auto=errors) %}
+{% for e in errors %}<div class="alert alert-danger py-2" role="alert">{{ e }}</div>{% endfor %}
+<form method="post" action="/accounts">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="cc-form">
+    <div class="cc-row"><div class="cc-row-label"><label class="cc-req" for="user">{{ t.user }}</label></div>
+      <div class="cc-row-ctl"><input class="form-control cc-ctl" id="user" name="user" value="{{ form.get('user', '') }}" required>
+        <div class="cc-help mt-1">{{ t.username_rule }}</div></div></div>
+    <div class="cc-row"><div class="cc-row-label"><label for="display">{{ t.display_name }}</label></div>
+      <div class="cc-row-ctl"><input class="form-control cc-ctl" id="display" name="display" value="{{ form.get('display', '') }}" maxlength="60"></div></div>
+    {% with sel_roles=form.getlist('roles') if form else [], sel_clusters=form.getlist('clusters') if form else ['*'] %}{% include "_account_fields.html" %}{% endwith %}
+  </div>
+<p class="cc-help mt-3">{{ t.account_new_hint }}</p>
+  {{ m.dialog_actions(t.account_create, t) }}
+</form>
+{% endcall %}
+{% call m.modal('account-editor', t.account_editor, t, large=true, auto=editor_body) %}
+  <div data-account-content data-loading="{{ t.account_loading }}" data-failure="{{ t.account_load_failed }}" data-list-url="{{ url_for('accounts') }}">{% if editor_body %}{{ editor_body|safe }}{% endif %}</div>
+{% endcall %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='account-editor.js') }}?v={{ asset_ver }}"></script>{% endblock %}

@@ -64,8 +64,24 @@ class RestoreJob:
     # ── run ────────────────────────────────────────────────────────────
 
     def start(self):
-        t = threading.Thread(target=self.run, name=f"restore-{self.id}", daemon=True)
-        t.start()
+        from .database import gate
+
+        # Count the entire worker lifetime, including its final audit/log writes.
+        if not gate.enter():
+            raise RuntimeError("console database maintenance is in progress")
+
+        def run():
+            try:
+                self.run()
+            finally:
+                gate.leave()
+
+        t = threading.Thread(target=run, name=f"restore-{self.id}", daemon=True)
+        try:
+            t.start()
+        except Exception:
+            gate.leave()
+            raise
         return t
 
     def run(self):

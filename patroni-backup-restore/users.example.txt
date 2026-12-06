@@ -1,8 +1,0 @@
-# pitr-console accounts. Copy to users.txt (never commit users.txt), then: chmod 600 users.txt
-# One account per line:  user:role:hash
-#   role = viewer (see cluster, backups, jobs) | admin (also restore, audit log)
-#   hash = output of:  python -m app hash-password   (or: docker run --rm -i pitr-console python -m app hash-password)
-# The file is read again on every login: no restart needed after editing it.
-#
-# stan:admin:scrypt:32768:8:1$<salt>$<hash>
-# bob:viewer:scrypt:32768:8:1$<salt>$<hash>

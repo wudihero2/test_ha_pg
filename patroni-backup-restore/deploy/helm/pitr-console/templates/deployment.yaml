@@ -15,8 +15,8 @@ spec:
         {{- include "pitr-console.selectorLabels" . | nindent 8 }}
         {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
       annotations:
-        # only a changed secretKey restarts the pod: users.txt is re-read at every login, and a restart
-        # in the middle of a restore marks the job interrupted
+        # only a changed secretKey restarts the pod (accounts live in SQLite); a restart in the
+        # middle of a restore marks the job interrupted
         checksum/secret-key: {{ .Values.secretKey | sha256sum | trunc 16 }}
         {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
     spec:
@@ -45,19 +45,40 @@ spec:
             - { name: PITR_ENV_LABEL, value: {{ .Values.envLabel | quote }} }
             - { name: PITR_TZ, value: {{ .Values.timezone | quote }} }
             - { name: PITR_SESSION_HOURS, value: {{ .Values.sessionHours | quote }} }
+            - { name: PITR_PROXY_HOPS, value: {{ .Values.proxyHops | quote }} }
+            - { name: PITR_SQLITE_S3_ENDPOINT, value: {{ .Values.sqliteBackup.s3.endpoint | quote }} }
+            - { name: PITR_SQLITE_S3_REGION, value: {{ .Values.sqliteBackup.s3.region | quote }} }
+            - { name: PITR_SQLITE_S3_BUCKET, value: {{ .Values.sqliteBackup.s3.bucket | quote }} }
+            - { name: PITR_SQLITE_S3_PREFIX, value: {{ .Values.sqliteBackup.s3.prefix | quote }} }
+            {{- if .Values.sqliteBackup.s3.caConfigMap }}
+            - { name: PITR_SQLITE_S3_CA_FILE, value: /etc/pitr-console-s3/ca.crt }
+            {{- end }}
+            - { name: PITR_APPROVAL_TTL_HOURS, value: {{ .Values.approvalTtlHours | quote }} }
             - { name: PITR_RESTORE_TIMEOUT, value: {{ .Values.timeouts.restore | quote }} }
             - { name: PITR_BACKUP_TIMEOUT, value: {{ .Values.timeouts.backup | quote }} }
             - { name: PITR_REPLICA_TIMEOUT, value: {{ .Values.timeouts.replica | quote }} }
+            - { name: PITR_SELF_SIGNUP, value: {{ ternary "1" "0" .Values.selfSignup | quote }} }
+            - { name: PITR_BOOTSTRAP_ADMIN, value: {{ .Values.bootstrapAdmin.name | quote }} }
+            - name: PITR_BOOTSTRAP_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ include "pitr-console.secretName" . }}, key: PITR_BOOTSTRAP_PASSWORD, optional: true }
+            {{- if or .Values.users .Values.usersExistingSecret }}
             - { name: PITR_USERS_FILE, value: /etc/pitr-console/users.txt }
+            {{- end }}
             - { name: PITR_DATA_DIR, value: /var/lib/pitr-console }
             - name: PITR_SECRET_KEY
               valueFrom:
                 secretKeyRef: { name: {{ include "pitr-console.secretName" . }}, key: PITR_SECRET_KEY }
             {{- with .Values.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
           volumeMounts:
+            {{- if or .Values.users .Values.usersExistingSecret }}
             - { name: users, mountPath: /etc/pitr-console, readOnly: true }
+            {{- end }}
             - { name: data, mountPath: /var/lib/pitr-console }
             - { name: tmp, mountPath: /tmp }
+            {{- if .Values.sqliteBackup.s3.caConfigMap }}
+            - { name: s3-ca, mountPath: /etc/pitr-console-s3, readOnly: true }
+            {{- end }}
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
@@ -68,10 +89,12 @@ spec:
             failureThreshold: 6
           resources: {{- toYaml .Values.resources | nindent 12 }}
       volumes:
+        {{- if or .Values.users .Values.usersExistingSecret }}
         - name: users
           secret:
             secretName: {{ include "pitr-console.usersSecretName" . }}
             defaultMode: 0440
+        {{- end }}
         - name: data
           {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
@@ -81,6 +104,12 @@ spec:
           {{- end }}
         - name: tmp
           emptyDir: {}
+        {{- if .Values.sqliteBackup.s3.caConfigMap }}
+        - name: s3-ca
+          configMap:
+            name: {{ .Values.sqliteBackup.s3.caConfigMap | quote }}
+            items: [{ key: ca.crt, path: ca.crt }]
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

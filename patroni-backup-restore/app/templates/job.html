@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% block title %}{{ t.job_title.format(job.id) }}{% endblock %}
-{% block pagebar %}
-    <div class="cc-pagebar"><nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/jobs">{{ t.nav_jobs }}</a></li><li class="breadcrumb-item active">#{{ job.id }}</li></ol></nav></div>
-{% endblock %}
 {% block content %}
+<div class="mb-3">{{ m.back_link(url_for('jobs'), t.back_to_list) }}</div>
 <div id="job" data-job="{{ job.id }}" data-status="{{ job.status }}" data-last="{{ log[-1].seq if log else 0 }}">
-<div class="cc-panel mb-3">
+{% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+<div class="cc-panel mb-3" data-tour="10" data-tour-text="{{ t.tour_job_summary }}">
   <div class="cc-panel-head">{{ t.job_title.format(job.id) }}
     <span id="job-status" class="ms-2">{{ m.job_status(job.status, t) }}</span>
+    {% if job.emergency %}<span class="cc-tag cc-tag-danger">{{ t.emergency }}</span>{% endif %}
     <span id="job-live" class="ms-auto cc-live"{% if job.status != 'running' %} hidden{% endif %}><span class="cc-spin"></span>{{ t.job_live }}</span>
   </div>
   <div class="cc-panel-body">
@@ -16,19 +16,76 @@
       <div><dt>{{ t.summary_cluster }}</dt><dd class="cc-mono">{{ job.cluster or "—" }}</dd></div>
       <div><dt>{{ t.col_target }}</dt><dd>{{ m.job_target(job, t, fmt) }}</dd></div>
       <div><dt>{{ t.summary_node }}</dt><dd class="cc-mono">{{ job.node }}</dd></div>
-      <div><dt>{{ t.col_user }}</dt><dd>{{ job.user }}</dd></div>
+      <div><dt>{{ t.requested_by }}</dt><dd>{{ job.user }}</dd></div>
+      <div><dt>{{ t.ticket }}</dt><dd class="cc-mono">{{ job.ticket or '—' }}</dd></div>
+      <div><dt>{% if job.emergency %}{{ t.approval }}{% elif job.status in ('rejected', 'cancelled') %}{{ t.get('decided_' ~ job.status) }}{% else %}{{ t.approved_by }}{% endif %}</dt>
+        <dd>{% if job.emergency %}<span class="text-danger">{{ t.no_approval_emergency }}</span>
+            {% elif job.decided_by %}{{ job.decided_by }} <span class="cc-help">{{ fmt(job.decided_at) }}</span>
+            {% elif job.status == 'pending' %}<span class="cc-help">{{ t.waiting_until.format(fmt(job.expires_at)) }}</span>
+            {% else %}—{% endif %}</dd></div>
       <div><dt>{{ t.col_created }}</dt><dd class="cc-num">{{ fmt(job.created_at) }}</dd></div>
       <div><dt>{{ t.col_finished }}</dt><dd class="cc-num" id="job-finished">{{ fmt(job.finished_at) or '—' }}</dd></div>
       <div><dt>{{ t.keep_old }}</dt><dd>{{ t.keep_old_yes if job.keep_old else t.keep_old_no }}</dd></div>
+    </dl>
+    <dl class="cc-kv cc-kv-wide mt-2">
+      <div><dt>{{ t.reason }}</dt><dd class="cc-prewrap">{{ job.reason or '—' }}</dd></div>
+      {% if job.decided_note %}<div><dt>{{ t.decided_note }}</dt><dd class="cc-prewrap">{{ job.decided_note }}</dd></div>{% endif %}
+      {% if job.emergency %}<div><dt>{{ t.review }}</dt><dd>{% if job.review_by %}{{ job.review_by }} <span class="cc-help">{{ fmt(job.review_at) }}</span><div class="cc-prewrap">{{ job.review_note }}</div>{% elif job.status in ('pending', 'running') %}—{% else %}<span class="text-danger">{{ t.review_pending }}</span>{% endif %}</dd></div>{% endif %}
     </dl>
     <div id="job-message" class="alert {{ 'alert-success' if job.status == 'succeeded' else ('alert-warning' if job.status in ('warning', 'interrupted') else 'alert-danger') }} py-2 mb-0 mt-3"{% if not job.message and job.status != 'interrupted' %} hidden{% endif %}>{{ job.message }}{% if job.status == 'interrupted' %}<div class="mt-1">{{ t.interrupted_hint }}</div>{% endif %}</div>
   </div>
 </div>
 
+{% if perms.approve %}
+<div class="cc-panel mb-3"><div class="cc-panel-body cc-page-actions" data-tour="11" data-tour-text="{{ t.tour_job_actions }}">
+  <span class="cc-help me-auto">{{ t.waiting_approval }}</span>
+  <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#job-approve">{{ t.approve_title }}</button>
+  <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#job-reject">{{ t.reject_go }}</button>
+</div></div>
+{% call m.modal('job-approve', t.approve_title, t, auto=errors and request.path.endswith('/approve')) %}
+  {% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+  <p class="cc-help">{{ t.approve_help.format(job.cluster) }}</p>
+  <form method="post" action="/jobs/{{ job.id }}/approve">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="cc-label" for="confirm">{{ t.confirm_text.format(job.cluster) }}</label>
+    <input class="form-control cc-mono mb-2" id="confirm" name="confirm" autocomplete="off" data-expect="{{ job.cluster }}" data-enables="approve-go">
+    <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.confirm_cancel }}</button><button class="btn btn-danger" id="approve-go" disabled>{{ t.approve_go }}</button></div>
+  </form>
+{% endcall %}
+{% call m.modal('job-reject', t.reject_go, t, auto=errors and request.path.endswith('/reject')) %}
+  {% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+  <form method="post" action="/jobs/{{ job.id }}/reject"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="cc-label" for="reject-note">{{ t.reject_note }}</label><input class="form-control" id="reject-note" name="note" maxlength="2000" required>
+    {{ m.dialog_actions(t.reject_go, t) }}
+  </form>
+{% endcall %}
+{% elif perms.cancel %}
+<div class="alert alert-info d-flex align-items-center py-2">
+  <span>{{ t.waiting_approval }}{% if perms.self_approver %} {{ t.err_self_approve }}{% endif %}</span>
+  <form method="post" action="/jobs/{{ job.id }}/cancel" class="ms-auto m-0">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn btn-sm btn-outline-dark">{{ t.cancel_request }}</button>
+  </form>
+</div>
+{% elif job.status == 'pending' %}
+<div class="alert alert-info py-2">{{ t.waiting_approval }}</div>
+{% endif %}
+{% if perms.review %}
+<div class="cc-panel mb-3"><div class="cc-panel-body cc-page-actions" data-tour="11" data-tour-text="{{ t.tour_job_actions }}"><span class="cc-help me-auto">{{ t.review_pending }}</span><button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#job-review">{{ t.review_title }}</button></div></div>
+{% call m.modal('job-review', t.review_title, t, auto=errors and request.path.endswith('/review')) %}
+  {% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+  <form method="post" action="/jobs/{{ job.id }}/review"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="cc-label" for="review-note">{{ t.review_note }}</label><textarea class="form-control" id="review-note" name="note" rows="3" maxlength="2000" required></textarea>
+    {{ m.dialog_actions(t.review_go, t) }}
+  </form>
+{% endcall %}
+{% endif %}
+
+{% if log or job.status == 'running' %}
 <div class="row g-3">
   <div class="col-xl-4">
-    <div class="cc-panel">
-      <div class="cc-panel-head">{{ t.steps_title }}</div>
+    <details class="cc-panel cc-disclosure"{% if job.status == 'running' %} open{% endif %}>
+      {{ m.disclosure(t.steps_title, t, tour=12, help=t.tour_details) }}
       <ol class="cc-steps" id="steps">
         {% for s in steps %}
         <li class="cc-step cc-step-{{ s.status }}" data-key="{{ s.key }}">
@@ -42,14 +99,19 @@
         </li>
         {% endfor %}
       </ol>
-    </div>
+    </details>
   </div>
   <div class="col-xl-8">
-    <div class="cc-panel">
-      <div class="cc-panel-head">{{ t.job_log }}</div>
+    <div class="cc-panel"><div class="cc-panel-body">
+      <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#job-log" data-tour="13" data-tour-text="{{ t.view_log }}">{{ t.view_log }}</button>
+    </div></div>
+    {% call m.modal('job-log', t.job_log, t, large=true) %}
       <pre class="cc-log" id="log">{% for l in log -%}<span class="cc-log-line{% if l.line.startswith('ERROR') or l.line.startswith('ROLLBACK') %} cc-log-err{% elif l.line.startswith('WARNING') %} cc-log-warn{% elif l.line.startswith('──') %} cc-log-step{% endif %}"><span class="cc-log-ts">{{ fmt(l.at)[11:] }}</span>{{ l.line }}</span>{% endfor %}</pre>
-    </div>
+      <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+    {% endcall %}
   </div>
 </div>
+{% endif %}
 </div>
+<div class="mt-3">{{ m.back_link(url_for('jobs'), t.back_to_list) }}</div>
 {% endblock %}

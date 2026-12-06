@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ t.register }}{% endblock %}
+{% block body %}
+<div class="cc-login">
+  <section class="cc-login-side">
+    <div class="cc-brand"><span class="cc-mark">{{ t.mark }}</span><span class="cc-brand-sub">{{ t.app_sub }}</span>
+      {% if env_label %}<span class="cc-env ms-2 {{ 'cc-env-prod' if env_prod else 'cc-env-other' }}">{{ env_label }}</span>{% endif %}
+    </div>
+    <h1>{{ t.app_name }}</h1>
+    <div class="cc-rule"></div>
+    <p class="cc-lead">{{ t.register_lead }}</p>
+  </section>
+  <section class="cc-login-main">
+    <div class="cc-login-form">
+      <h2>{{ t.register }}</h2>
+      <p class="cc-help mb-4">{{ t.register_hint }}</p>
+      {% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="mb-3"><label class="cc-label cc-req" for="user">{{ t.user }}</label>
+          <input class="form-control" id="user" name="user" value="{{ form.get('user', '') }}" autocomplete="username" required autofocus>
+          <div class="cc-help mt-1">{{ t.username_rule }}</div></div>
+        <div class="mb-3"><label class="cc-label" for="display">{{ t.display_name }}</label>
+          <input class="form-control" id="display" name="display" value="{{ form.get('display', '') }}" maxlength="60"></div>
+        <div class="mb-3"><label class="cc-label cc-req" for="password">{{ t.password }}</label>
+          <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" required>
+          <div class="cc-help mt-1">{{ t.pw_rule.format(min_pw) }}</div></div>
+        <div class="mb-3"><label class="cc-label cc-req" for="password2">{{ t.password_again }}</label>
+          <input class="form-control" id="password2" name="password2" type="password" autocomplete="new-password" required></div>
+        <div class="mb-4"><label class="cc-label" for="note">{{ t.signup_note }}</label>
+          <input class="form-control" id="note" name="note" value="{{ form.get('note', '') }}" maxlength="300" placeholder="{{ t.signup_note_ph }}"></div>
+        <button class="btn btn-primary w-100 py-2">{{ t.register_go }}</button>
+      </form>
+      <p class="cc-help mt-3 mb-0 text-center"><a href="/login">{{ t.back_to_login }}</a></p>
+    </div>
+  </section>
+</div>
+{% endblock %}

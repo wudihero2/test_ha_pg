@@ -1,7 +1,6 @@
 # PITR console on Kubernetes, in the same namespace as the Patroni clusters (plain manifests;
 # the Helm chart in ../helm/pitr-console does the same with values).
 #   docker build -t <registry>/pitr-console:1.1.0 ../..
-#   kubectl create secret generic pitr-console-users --from-file=users.txt=./users.txt
 #   kubectl apply -f console.yaml
 # Keep replicas at 1: the restore job runs inside the console process and its state is in SQLite.
 apiVersion: v1
@@ -40,6 +39,8 @@ metadata:
 type: Opaque
 stringData:
   PITR_SECRET_KEY: "change-me-to-a-long-random-string"
+  # first admin (only while there are no accounts yet); must be changed at the first sign-in
+  PITR_BOOTSTRAP_PASSWORD: "admin"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -80,12 +81,20 @@ spec:
         # - { name: PITR_CLUSTERS, value: "orders,billing" }   # optional allow list
         - { name: PITR_ENV_LABEL, value: PROD }
         - { name: PITR_TZ, value: Asia/Taipei }
-        - { name: PITR_USERS_FILE, value: /etc/pitr-console/users.txt }
+        - { name: PITR_BOOTSTRAP_ADMIN, value: admin }
+        - { name: PITR_SELF_SIGNUP, value: "1" }
         - { name: PITR_DATA_DIR, value: /var/lib/pitr-console }
+        # Optional manual SQLite backup/restore through MinIO (credentials are entered in the UI).
+        # - { name: PITR_SQLITE_S3_ENDPOINT, value: "https://minio.example.com:9000" }
+        # - { name: PITR_SQLITE_S3_BUCKET, value: console-backups }
+        # - { name: PITR_SQLITE_S3_PREFIX, value: pitr-console/ }
+        # - { name: PITR_SQLITE_S3_REGION, value: us-east-1 }
+        # Trust forwarded HTTPS only if the console is reachable exclusively through this proxy.
+        # - { name: PITR_PROXY_HOPS, value: "1" }
+        # For an internal CA, mount a ConfigMap containing ca.crt and set PITR_SQLITE_S3_CA_FILE.
         envFrom:
         - secretRef: { name: pitr-console }
         volumeMounts:
-        - { name: users, mountPath: /etc/pitr-console, readOnly: true }
         - { name: data, mountPath: /var/lib/pitr-console }
         readinessProbe:
           httpGet: { path: /healthz, port: 8080 }
@@ -94,8 +103,6 @@ spec:
           requests: { cpu: 50m, memory: 128Mi }
           limits: { memory: 512Mi }
       volumes:
-      - name: users
-        secret: { secretName: pitr-console-users, defaultMode: 0440 }
       - name: data
         persistentVolumeClaim: { claimName: pitr-console-data }
 ---

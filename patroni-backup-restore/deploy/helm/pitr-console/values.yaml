@@ -22,6 +22,7 @@ discovery:
 envLabel: ""              # header badge: PROD shows red, anything else amber
 timezone: Asia/Taipei     # default display time zone (each user can switch)
 sessionHours: 8
+proxyHops: 0              # set to 1 only when all requests arrive through one trusted HTTPS ingress
 timeouts:                 # seconds
   restore: 3600           # pgBackRest restore + WAL replay
   backup: 7200            # post-restore full backup
@@ -31,18 +32,33 @@ timeouts:                 # seconds
 secretKey: ""
 existingSecret: ""        # Secret with key PITR_SECRET_KEY, used instead of the above
 
-# Accounts: role is viewer or admin; hash from `python -m app hash-password`
-#   docker run --rm -it <image> python -m app hash-password
+# Accounts live in the console's SQLite database and are managed on its Accounts page
+# (self sign-up + admin activation, admin-created accounts with one-time passwords).
+# The settings below only matter on the first start, while there are no accounts yet.
+bootstrapAdmin:
+  name: admin
+  password: "admin"       # initial password; must be changed at first sign-in; empty = generated in Secret
+selfSignup: true          # /register: people sign up, an admin activates them and grants roles
+
+# Optional one-time import of 1.1/1.2 accounts (user:roles:clusters:hash). Ignored once accounts exist.
 users: []
-#  - name: admin
-#    role: admin
+#  - name: dba-lead
+#    roles: [approver, admin, breakglass]    # viewer, requester, approver, admin, breakglass
+#    clusters: ["*"]
 #    hash: "scrypt:32768:8:1$..."
-#  - name: ops
-#    role: viewer
-#    hash: "scrypt:32768:8:1$..."
-usersExistingSecret: ""   # Secret with key users.txt (user:role:hash per line), used instead of `users`
+usersExistingSecret: ""   # or a Secret with key users.txt
+approvalTtlHours: 4       # a restore request that nobody approves lapses after this
 
 # SQLite with the audit log and the restore jobs.
+sqliteBackup:
+  s3:
+    endpoint: ""         # fixed HTTPS URL, e.g. https://minio.example.com:9000; empty disables S3
+    region: us-east-1
+    bucket: ""           # editable default on the admin page
+    prefix: pitr-console/
+    caConfigMap: ""      # optional ConfigMap with ca.crt for an internal CA; TLS verification stays enabled
+    # Access Key / Secret Key / optional Session Token are entered per operation, never stored here.
+
 persistence:
   enabled: true
   size: 1Gi

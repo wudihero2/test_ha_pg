@@ -1,0 +1,24 @@
+{# roles + clusters checkboxes; `sel_roles` / `sel_clusters` are what is ticked #}
+<div class="cc-row cc-row-top">
+  <div class="cc-row-label"><span class="cc-req">{{ t.roles }}</span></div>
+  <div class="cc-row-ctl cc-checks">
+    {% for r in roles if r != 'viewer' %}
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="roles" value="{{ r }}"{% if r in sel_roles %} checked{% endif %}>
+      <span class="form-check-label"><strong>{{ t.get('role_' ~ r) }}</strong> <span class="cc-help">{{ t.get('role_' ~ r ~ '_help') }}</span></span></label>
+    {% endfor %}
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="roles" value="viewer"{% if 'viewer' in sel_roles %} checked{% endif %}>
+      <span class="form-check-label"><strong>{{ t.role_viewer }}</strong> <span class="cc-help">{{ t.role_viewer_help }}</span></span></label>
+  </div>
+</div>
+<div class="cc-row cc-row-top">
+  <div class="cc-row-label">{{ t.scope }}</div>
+  <div class="cc-row-ctl cc-checks">
+    <label class="form-check"><input class="form-check-input" type="checkbox" name="clusters" value="*"{% if '*' in sel_clusters %} checked{% endif %}>
+      <span class="form-check-label"><strong>{{ t.all_clusters }}</strong></span></label>
+    {% for c in choices %}
+    <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="clusters" value="{{ c }}"{% if c in sel_clusters %} checked{% endif %}>
+      <span class="form-check-label cc-mono">{{ c }}</span></label>
+    {% endfor %}
+    <div class="cc-help">{{ t.scope_help }}</div>
+  </div>
+</div>

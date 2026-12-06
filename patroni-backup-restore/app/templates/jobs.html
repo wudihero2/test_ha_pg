@@ -1,26 +1,33 @@
 {% extends "base.html" %}
+{% import "_table.html" as tbl %}
 {% import "_macros.html" as m %}
 {% block title %}{{ t.nav_jobs }}{% endblock %}
 {% block content %}
 <div class="cc-panel">
+  <div class="cc-toolbar">
+    <nav class="nav cc-tabs" data-tour="10" data-tour-text="{{ t.tour_jobs_tabs }}">
+      <a class="nav-link{% if not view %} active{% endif %}" href="{{ table.url(view='') }}">{{ t.view_all }}</a>
+      <a class="nav-link{% if view == 'pending' %} active{% endif %}" href="{{ table.url(view='pending') }}">{{ t.view_pending }}{% if to_approve %} <span class="cc-count">{{ to_approve|length }}</span>{% endif %}</a>
+      <a class="nav-link{% if view == 'review' %} active{% endif %}" href="{{ table.url(view='review') }}">{{ t.view_review }}{% if to_review %} <span class="cc-count">{{ to_review|length }}</span>{% endif %}</a>
+    </nav>
+  </div>
+  {{ tbl.chips(table, t) }}
   <div class="table-responsive">
   <table class="table cc-table align-middle">
-    <thead><tr>
-      <th class="cc-w-idx">{{ t.col_job }}</th><th>{{ t.summary_cluster }}</th><th>{{ t.col_created }}</th><th>{{ t.col_user }}</th><th>{{ t.col_target }}</th>
-      <th>{{ t.col_node }}</th><th>{{ t.col_status }}</th><th>{{ t.col_finished }}</th><th>{{ t.col_message }}</th>
-    </tr></thead>
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}</tr></thead>
     <tbody>
     {% for j in jobs %}
       <tr>
-        <td class="cc-name"><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
+        <td class="cc-name">{{ m.job_link(j.id, t, tour=30) }}</td>
         <td class="cc-mono">{{ j.cluster or '—' }}</td>
         <td class="cc-time">{{ fmt(j.created_at) }}</td>
         <td class="fw-semibold text-nowrap">{{ j.user }}</td>
         <td class="text-nowrap">{{ m.job_target(j, t, fmt) }}</td>
         <td class="cc-mono">{{ j.node }}</td>
-        <td>{{ m.job_status(j.status, t) }}</td>
+        <td class="text-nowrap">{{ m.job_status(j.status, t) }}
+          {% if j.emergency %}<span class="cc-tag cc-tag-danger">{{ t.emergency }}</span>{% if not j.review_by and j.status not in ('pending', 'running') %}<span class="cc-tag cc-tag-warn">{{ t.review_pending_short }}</span>{% endif %}{% endif %}</td>
         <td class="cc-time">{{ fmt(j.finished_at) }}</td>
-        <td class="cc-help cc-msg">{{ j.message }}</td>
+        <td class="cc-help cc-msg">{% set note = j.message or j.decided_note or j.reason or '' %}{% if note|length > 100 %}{{ m.detail_button('job-note-' ~ j.id, note, t.job_title.format(j.id), t) }}{% else %}{{ note }}{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="9" class="text-center text-secondary py-5">{{ t.no_jobs }}</td></tr>
@@ -28,5 +35,7 @@
     </tbody>
   </table>
   </div>
+  {{ tbl.pager(table, t) }}
 </div>
+{{ m.detail_dialog(t) }}
 {% endblock %}

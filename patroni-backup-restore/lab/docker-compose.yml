@@ -3,11 +3,18 @@
 # The console finds both from the pitr.cluster label on the containers.
 #   docker-compose up -d --build
 #   ./seed.sh            # first full backup + sample data
-#   open http://localhost:8080   (users: see ../users.example.txt)
+#   open http://localhost:8080   (accounts: lab/users.lab.txt, imported on the first start)
 #
 # The S3 repo is SeaweedFS because MinIO no longer publishes public images; pgBackRest only
 # speaks S3, so the PGBACKREST_REPO1_* settings below work unchanged against MinIO.
 name: pitr-lab
+
+# Bound retry logs so a failed lab node cannot exhaust the shared Docker disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 x-pg-env: &pg-env
   PATRONI_SCOPE: patronidemo
@@ -39,6 +46,7 @@ x-pg-env: &pg-env
 
 x-pg: &pg
   image: pitr-lab-patroni:18
+  logging: *logging
   restart: unless-stopped
   depends_on:
     etcd: { condition: service_started }
@@ -61,6 +69,7 @@ x-ord: &ord
 services:
   etcd:
     image: quay.io/coreos/etcd:v3.5.17
+    logging: *logging
     container_name: pitr-etcd
     command:
       - etcd
@@ -86,15 +95,17 @@ services:
           -subj "/CN=s3" -addext "subjectAltName=DNS:s3" \
           -keyout /certs/s3.key -out /certs/s3.crt
         chmod 644 /certs/*
-    volumes: [s3-certs:/certs]
+        cp /certs/s3.crt /ca/ca.crt
+    volumes: [s3-certs:/certs, s3-ca:/ca]
 
   s3:
     image: chrislusf/seaweedfs:latest
+    logging: *logging
     container_name: pitr-s3
     depends_on:
       certs: { condition: service_completed_successfully }
     command: >
-      server -dir=/data -ip=s3 -ip.bind=0.0.0.0 -s3 -s3.port=8333
+      server -dir=/data -ip=s3 -ip.bind=0.0.0.0 -volume.max=32 -s3 -s3.port=8333
       -s3.cert.file=/certs/s3.crt -s3.key.file=/certs/s3.key
       -s3.config=/etc/seaweedfs/s3.json
     volumes:
@@ -108,13 +119,18 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        for i in $$(seq 1 60); do
-          echo "s3.bucket.create -name pgbackrest" | weed shell -master=s3:9333 2>&1 | tee /tmp/out
-          grep -qiE "error|fail" /tmp/out || exit 0
-          grep -qi "already exist" /tmp/out && exit 0
-          sleep 2
+        for bucket in pgbackrest pitr-console; do
+          ready=0
+          for i in $$(seq 1 60); do
+            echo "s3.bucket.create -name $$bucket" | weed shell -master=s3:9333 2>&1 | tee /tmp/out
+            if ! grep -qiE "error|fail" /tmp/out || grep -qi "already exist" /tmp/out; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          [ "$$ready" = 1 ] || exit 1
         done
-        exit 1
 
   pg1:
     <<: *pg
@@ -153,6 +169,7 @@ services:
 
   console:
     build: ..
+    logging: *logging
     image: pitr-console:latest
     container_name: pitr-console
     restart: unless-stopped
@@ -162,19 +179,25 @@ services:
       PITR_DOCKER_LABEL: pitr.cluster     # value = cluster name
       PITR_ENV_LABEL: LAB
       PITR_SECRET_KEY: lab-only-change-me
-      PITR_USERS_FILE: /app/users.txt
+      PITR_USERS_FILE: /app/users.txt   # lab accounts, imported once into SQLite (empty account table only)
       PITR_DATA_DIR: /var/lib/pitr-console
+      PITR_SQLITE_S3_ENDPOINT: https://s3:8333
+      PITR_SQLITE_S3_BUCKET: pitr-console
+      PITR_SQLITE_S3_PREFIX: sqlite/
+      PITR_SQLITE_S3_CA_FILE: /etc/pitr-console-s3/ca.crt
     user: root   # to reach /var/run/docker.sock; drop this on K8s
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./users.lab.txt:/app/users.txt:ro
       - console-data:/var/lib/pitr-console
+      - s3-ca:/etc/pitr-console-s3:ro
     ports: ["8080:8080"]
 
 volumes:
   etcd-data:
   s3-data:
   s3-certs:
+  s3-ca:
   pg1-data:
   pg2-data:
   pg3-data:

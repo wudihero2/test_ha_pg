@@ -1,0 +1,55 @@
+{% macro heads(table, t) %}
+{% for h in table.heads %}
+<th class="cc-sort" aria-sort="{{ h.aria }}"><div class="cc-th">
+  <a href="{{ h.url }}" title="{{ t.table_sort }}">{{ h.label }} <span class="cc-arrow">{{ h.arrow }}</span></a>
+  <div class="dropdown">
+    <button type="button" class="cc-funnel{% if h.active %} active{% endif %}" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="{{ t.table_filter }}：{{ h.label }}">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 2h12L9.5 7.5V13l-3-1.5v-4z"/></svg>
+    </button>
+    <div class="dropdown-menu cc-filter-menu">
+      <form method="get" action="{{ table.path }}">
+        <div class="fw-semibold mb-2">{{ h.label }}</div>
+        {% for k,v in h.hidden %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        {% if h.kind == 'select' %}
+          <select class="form-select form-select-sm" name="{{ h.names[0] }}" aria-label="{{ h.label }}"><option value="">{{ t.view_all }}</option>
+            {% for v,label in h.choices %}<option value="{{ v }}"{% if h['values'][0] == v %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        {% elif h.kind in ('date', 'number') %}
+          {% for name in h.names %}<label class="d-block cc-help mb-2">{{ t.table_from if loop.first else t.table_to }}
+            <input class="form-control form-control-sm" type="{{ 'date' if h.kind == 'date' else 'number' }}"{% if h.kind == 'number' %} step="any"{% endif %} name="{{ name }}" value="{{ h['values'][loop.index0] }}">
+          </label>{% endfor %}
+          {% if h.kind == 'date' %}<div class="cc-help mb-2">{{ table.zone }}</div>{% endif %}
+        {% else %}
+          <input class="form-control form-control-sm" name="{{ h.names[0] }}" value="{{ h['values'][0] }}" maxlength="200" aria-label="{{ h.label }}" placeholder="{{ t.table_contains }}">
+        {% endif %}
+        <div class="d-flex justify-content-between align-items-center mt-2"><a href="{{ h['clear'] }}">{{ t.table_clear }}</a><button class="btn btn-sm btn-primary">{{ t.table_apply }}</button></div>
+      </form>
+    </div>
+  </div>
+</div></th>
+{% endfor %}
+{% endmacro %}
+
+{% macro chips(table, t) %}
+{% if table.filtered %}<div class="cc-chips px-3 py-2"><span class="cc-help">{{ t.table_filters }}</span>
+{% for h in table.heads if h.active %}<a class="cc-chip" href="{{ h['clear'] }}">{{ h.label }}：{{ h.chip }} <span aria-hidden="true">×</span></a>{% endfor %}
+<a class="small" href="{{ table.clear }}">{{ t.table_clear_all }}</a></div>{% endif %}
+{% endmacro %}
+
+{% macro pager(table, t) %}
+<div class="cc-pager">
+  <span class="cc-help">{{ t.page_of.format(table.page, table.pages, table.total) }}</span>
+  <form method="get" action="{{ table.path }}" class="cc-pager-size">
+    {% for k,v in table.hidden('size') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="cc-help">{{ t.per_page }} <select class="form-select form-select-sm d-inline-block w-auto" name="size" data-autosubmit>{% for n in (20,50,100,200) %}<option{% if n == table.size %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+  </form>
+  <form method="get" action="{{ table.path }}" class="d-flex align-items-center gap-2">
+    {% for k,v in table.hidden() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input class="form-control form-control-sm cc-page-input" type="number" name="page" value="{{ table.page }}" min="1" max="{{ table.pages }}" aria-label="{{ t.table_page }}"><button class="btn btn-sm btn-outline-primary">{{ t.table_go }}</button>
+  </form>
+  <nav class="ms-auto" aria-label="{{ t.table_page }}"><ul class="pagination pagination-sm m-0">
+    <li class="page-item{% if table.page <= 1 %} disabled{% endif %}"><a class="page-link" href="{{ table.url(page=table.page-1) }}">‹ {{ t.prev }}</a></li>
+    <li class="page-item{% if table.page >= table.pages %} disabled{% endif %}"><a class="page-link" href="{{ table.url(page=table.page+1) }}">{{ t.next }} ›</a></li>
+  </ul></nav>
+</div>
+{% endmacro %}

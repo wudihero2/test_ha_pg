@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% macro password_form() %}
+    <form method="post" action="/account">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div>
+        <div class="mb-3"><label class="cc-label cc-req" for="current">{{ t.current_password }}</label>
+          <input class="form-control" id="current" name="current" type="password" data-sensitive autocomplete="current-password" required></div>
+        <div class="mb-3"><label class="cc-label cc-req" for="password">{{ t.new_password }}</label>
+          <input class="form-control" id="password" name="password" type="password" data-sensitive autocomplete="new-password" required>
+          <div class="cc-help mt-1">{{ t.pw_rule.format(min_pw) }}</div></div>
+        <div class="mb-3"><label class="cc-label cc-req" for="password2">{{ t.password_again }}</label>
+          <input class="form-control" id="password2" name="password2" type="password" data-sensitive autocomplete="new-password" required></div>
+        {% if g.acct.must_change %}<button class="btn btn-primary">{{ t.change_password }}</button>{% else %}{{ m.dialog_actions(t.change_password, t) }}{% endif %}
+      </div>
+    </form>
+{% endmacro %}
+{% macro rights() %}
+        <dl class="cc-kv">
+          <div><dt>{{ t.user }}</dt><dd class="cc-mono">{{ g.acct.name }}</dd></div>
+          <div><dt>{{ t.display_name }}</dt><dd>{{ g.acct.display or '—' }}</dd></div>
+          <div><dt>{{ t.roles }}</dt><dd>{% for r in g.acct.roles|sort %}{{ m.role_tag(r, t) }}{% else %}—{% endfor %}</dd></div>
+          <div><dt>{{ t.scope }}</dt><dd class="cc-mono">{{ g.acct.clusters|sort|join(', ') }}</dd></div>
+          <div><dt>{{ t.last_login }}</dt><dd class="cc-num">{{ fmt(g.acct.row.last_login) or '—' }}</dd></div>
+        </dl>
+        <p class="cc-help mt-3 mb-0">{{ t.rights_hint }}</p>
+{% endmacro %}
+{% block title %}{{ t.my_account }}{% endblock %}
+{% block content %}
+{% if not g.acct.must_change %}<div class="mb-3">{{ m.back_link(url_for('overview'), t.back_to_overview) }}</div>{% endif %}
+{% if g.acct.must_change %}<div class="alert alert-warning py-2">{{ t.must_change }}</div>{% endif %}
+{% if done %}<div class="alert alert-success py-2">{{ t.pw_changed }}</div>{% endif %}
+{% for e in errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+{% if g.acct.must_change %}
+<section class="cc-panel mb-3" data-tour="10" data-tour-text="{{ t.tour_password_required }}"><div class="cc-panel-head">{{ t.change_password }}</div><div class="cc-panel-body">{{ password_form() }}</div></section>
+<details class="cc-disclosure cc-panel">{{ m.disclosure(t.my_rights, t) }}<div class="cc-panel-body">{{ rights() }}</div></details>
+{% else %}
+<section class="cc-panel" data-tour="10" data-tour-text="{{ t.tour_my_rights }}">
+  <div class="cc-panel-head">{{ t.my_rights }}<button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-bs-toggle="modal" data-bs-target="#account-password" data-tour="11" data-tour-text="{{ t.tour_my_password }}">{{ t.change_password }}</button></div>
+  <div class="cc-panel-body">{{ rights() }}</div>
+</section>
+{% call m.modal('account-password', t.change_password, t, auto=errors) %}
+  {% for e in errors %}<div class="alert alert-danger py-2" role="alert">{{ e }}</div>{% endfor %}
+  {{ password_form() }}
+{% endcall %}
+{% endif %}
+{% endblock %}

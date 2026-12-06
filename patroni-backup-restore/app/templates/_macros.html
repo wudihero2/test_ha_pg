@@ -1,3 +1,51 @@
+{% macro back_link(href, label, small=true) -%}
+<a href="{{ href }}" class="btn{% if small %} btn-sm{% endif %} btn-outline-secondary d-inline-flex align-items-center gap-1">
+  <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="flex-shrink-0" aria-hidden="true"><path d="M8 4l-6 6 6 6M2 10h16"/></svg>
+  {{ label }}
+</a>
+{%- endmacro %}
+
+{% macro modal(id, title, t, large=false, auto=false) -%}
+<div class="modal fade cc-form-modal" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title" aria-hidden="true" data-form-dialog{% if auto %} data-open-dialog{% endif %}>
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable{% if large %} modal-lg{% endif %}">
+    <div class="modal-content">
+      <div class="modal-header"><h2 class="modal-title fs-6" id="{{ id }}-title">{{ title }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.dialog_close }}"></button></div>
+      <div class="modal-body">{{ caller() }}</div>
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro dialog_actions(label, t, disabled=false, danger=false) -%}
+<div class="cc-dialog-actions">
+  <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.confirm_cancel }}</button>
+  <button type="submit" class="btn {{ 'btn-danger' if danger else 'btn-primary' }}"{% if disabled %} disabled{% endif %}>{{ label }}</button>
+</div>
+{%- endmacro %}
+
+{% macro disclosure(label, t, tour=none, help=none) -%}
+<summary class="btn btn-sm btn-outline-primary cc-disclosure-toggle"{% if tour is not none %} data-tour="{{ tour }}" data-tour-text="{{ help }}"{% endif %}>
+  <span class="cc-disclosure-expand">{{ t.expand_label.format(label) }}</span><span class="cc-disclosure-collapse">{{ t.collapse_label.format(label) }}</span>
+</summary>
+{%- endmacro %}
+
+{% macro job_link(id, t, tour=none) -%}
+<a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('job_detail', job_id=id) }}"{% if tour is not none %} data-tour="{{ tour }}" data-tour-text="{{ t.tour_job_open }}"{% endif %}>{{ t.view_job.format(id) }}</a>
+{%- endmacro %}
+
+{% macro detail_button(id, content, title, t, json=false, tour=none) -%}
+<button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#record-detail" data-detail-source="{{ id }}" data-detail-title="{{ title }}"{% if json %} data-detail-json{% endif %}{% if tour is not none %} data-tour="{{ tour }}" data-tour-text="{{ t.tour_audit }}"{% endif %}>{{ t.view_detail }}</button>
+<template id="{{ id }}">{{ content }}</template>
+{%- endmacro %}
+
+{% macro detail_dialog(t) -%}
+{% call modal('record-detail', t.col_detail, t, large=true) %}
+  <pre class="cc-record-content" data-detail-text></pre>
+  <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+{% endcall %}
+{%- endmacro %}
+
 {% macro size(n) -%}
 {%- if n is none -%}—{%- elif n >= 1073741824 -%}{{ '%.2f'|format(n / 1073741824) }} GB
 {%- elif n >= 1048576 -%}{{ '%.1f'|format(n / 1048576) }} MB
@@ -22,4 +70,8 @@
 {%- if j.target_type == 'time' -%}<span class="cc-mono" title="{{ j.target }}">{{ fmt(j.target) }}</span>
 {%- elif j.target_type == 'immediate' -%}{{ t.target_backup.format(j.backup_set) }}
 {%- else -%}{{ t.target_latest }}{%- endif -%}
+{%- endmacro %}
+
+{% macro role_tag(r, t) -%}
+<span class="cc-tag cc-tag-info cc-tag-help" tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ t.get('role_' ~ r ~ '_help') }}">{{ t.get('role_' ~ r) }}</span>
 {%- endmacro %}

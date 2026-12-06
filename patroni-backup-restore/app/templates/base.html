@@ -12,21 +12,23 @@
 {% block body %}
 <header class="cc-header">
   <div class="cc-header-inner d-flex align-items-center">
-    <button class="btn cc-menu-btn d-lg-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#cc-sidebar" aria-controls="cc-sidebar" aria-label="{{ t.menu }}">
+    <button class="btn cc-menu-btn d-lg-none me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#cc-sidebar" aria-controls="cc-sidebar" aria-label="{{ t.menu }}" data-tour="1" data-tour-text="{{ t.tour_menu }}">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h14M3 10h14M3 15h14"/></svg>
     </button>
-    <a class="cc-brand" href="/">
+    <a class="cc-brand" href="/" aria-label="{{ t.app_name }}">
       <span class="cc-mark">{{ t.mark }}</span>
       <span><span class="cc-brand-title d-block">{{ t.app_name }}</span><span class="cc-brand-sub d-block">{{ t.app_sub }}</span></span>
     </a>
     {% if env_label %}<span class="cc-env ms-3 {{ 'cc-env-prod' if env_prod else 'cc-env-other' }}">{{ env_label }}</span>{% endif %}
     {% if nav %}
-    <form method="get" action="/cluster" class="cc-cluster ms-auto m-0">
+    <button type="button" class="btn btn-sm cc-tour-btn ms-3" data-tour-start hidden data-title="{{ t.tour_title }}"
+            data-prev="{{ t.tour_prev }}" data-next="{{ t.tour_next }}" data-done="{{ t.tour_done }}" data-close="{{ t.tour_close }}">{{ t.tour_button }}</button>
+    <form method="get" action="/cluster" class="cc-cluster ms-auto m-0" data-tour="2" data-tour-text="{{ t.tour_cluster }}">
       <label class="cc-cluster-k" for="cc-cluster-sel">{{ t.summary_cluster }}</label>
       <select id="cc-cluster-sel" class="cc-cluster-sel" name="name" data-autosubmit{% if not clusters %} disabled{% endif %}>
         {% for c in clusters %}<option value="{{ c }}"{% if c == cur %} selected{% endif %}>{{ c }}</option>{% else %}<option>—</option>{% endfor %}
       </select>
-      <span class="cc-cluster-k d-none d-md-inline">Runtime</span><span class="cc-cluster-v d-none d-md-inline">{{ 'Kubernetes' if cfg.executor == 'k8s' else 'Docker' }}</span>
+      <span class="cc-cluster-k d-none d-lg-inline">Runtime</span><span class="cc-cluster-v d-none d-lg-inline">{{ 'Kubernetes' if cfg.executor == 'k8s' else 'Docker' }}</span>
     </form>
     {% endif %}
   </div>
@@ -39,36 +41,46 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#cc-sidebar" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body d-flex flex-column p-0">
-        <nav class="cc-nav">
+        <nav class="cc-nav" data-tour="1" data-tour-text="{{ t.tour_menu }}">
           <div class="cc-nav-section">{{ t.nav_ops }}</div>
           <a class="cc-nav-link{% if active == 'overview' %} active{% endif %}" href="/">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="10" cy="5" rx="6" ry="2.2"/><path d="M4 5v10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/></svg>{{ t.nav_overview }}</a>
-          {% if nav.is_admin %}
+          {% if nav.can_request %}
           <a class="cc-nav-link{% if active == 'restore' %} active{% endif %}" href="/restore">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7"/><path d="M3 3.5v3.5h3.5M10 6.5V10l2.5 1.8"/></svg>{{ t.nav_restore }}</a>
           {% endif %}
           <a class="cc-nav-link{% if active == 'jobs' %} active{% endif %}" href="/jobs">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3" width="13" height="14" rx="1"/><path d="M7 7h6M7 10h6M7 13h4"/></svg>{{ t.nav_jobs }}</a>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="3" width="13" height="14" rx="1"/><path d="M7 7h6M7 10h6M7 13h4"/></svg>{{ t.nav_jobs }}{% if to_approve or to_review %}<span class="cc-nav-badge">{{ to_approve|length + to_review|length }}</span>{% endif %}</a>
+          <a class="cc-nav-link{% if active == 'olddata' %} active{% endif %}" href="/olddata">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h14M8 6V4h4v2M5 6l1 11h8l1-11"/><path d="M8.5 9v5M11.5 9v5"/></svg>{{ t.nav_olddata }}</a>
+          {% if nav.can_pg %}
+          <a class="cc-nav-link{% if active == 'postgres' %} active{% endif %}" href="/postgres">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="6" r="3"/><path d="M2 16c0-5 10-5 10 0M14 8v8M11 11h6"/></svg>{{ t.nav_postgres }}{% if pg_to_approve %}<span class="cc-nav-badge">{{ pg_to_approve|length }}</span>{% endif %}</a>
+          {% endif %}
           {% if nav.is_admin %}
           <div class="cc-nav-section">{{ t.nav_system }}</div>
+          <a class="cc-nav-link{% if active == 'accounts' %} active{% endif %}" href="/accounts">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="7" r="3"/><path d="M2.5 16.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M13.5 5.5a2.5 2.5 0 0 1 0 5M15.5 12.5c1.2.6 2 1.9 2.3 4"/></svg>{{ t.nav_accounts }}{% if nav.pending_accounts %}<span class="cc-nav-badge">{{ nav.pending_accounts }}</span>{% endif %}</a>
           <a class="cc-nav-link{% if active == 'audit' %} active{% endif %}" href="/audit">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h6l3 3v11H6z"/><path d="M12 3v3h3M8.5 10h4M8.5 13h4"/></svg>{{ t.nav_audit }}</a>
+          <a class="cc-nav-link{% if active == 'database' %} active{% endif %}" href="/database">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="10" cy="5" rx="6" ry="2.2"/><path d="M4 5v10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V5M4 10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2"/></svg>{{ t.nav_database }}</a>
           {% endif %}
         </nav>
-        <div class="cc-foot mt-auto">
+        <div class="cc-foot mt-auto" data-tour="90" data-tour-text="{{ t.tour_account }}">
           <div class="cc-me">
             <span class="cc-me-who">
               <span class="cc-avatar">{{ nav.initial }}</span>
               <span class="cc-me-text">
                 <span class="cc-me-name">{{ nav.user }}</span>
-                <span class="cc-me-role">{{ nav.role_label }}</span>
               </span>
             </span>
+          </div>
+          <div class="d-flex gap-2 mb-2">
+            <a class="btn btn-sm btn-outline-primary flex-grow-1" href="{{ url_for('account') }}" data-account-info>{{ t.view_account }}</a>
             <form method="post" action="/logout" class="m-0">
               <input type="hidden" name="csrf" value="{{ csrf }}">
-              <button class="cc-me-logout" title="{{ t.logout }}" aria-label="{{ t.logout }}">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 4H4.5v12H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5"/></svg>
-              </button>
+              <button class="btn btn-sm btn-outline-secondary">{{ t.logout }}</button>
             </form>
           </div>
           <div class="cc-foot-meta">
@@ -97,13 +109,30 @@
         <a class="ms-auto btn btn-sm btn-outline-dark" href="/jobs/{{ r.id }}">{{ t.view_progress }}</a>
       </div>
       {% endfor %}{% endif %}
+      {% if to_approve and active != 'jobs' %}
+      <div class="alert alert-info d-flex align-items-center py-2">
+        <span>{{ t.approve_banner.format(to_approve|length) }}</span>
+        <a class="ms-auto btn btn-sm btn-outline-dark" href="/jobs?view=pending">{{ t.go_review }}</a>
+      </div>
+      {% endif %}
+      {% if pg_to_approve and view != 'requests' %}
+      <div class="alert alert-info d-flex align-items-center py-2">
+        <span>{{ t.pg_approve_banner.format(pg_to_approve|length) }}</span>
+        <a class="ms-auto btn btn-sm btn-outline-dark" href="{{ url_for('pg_page', cluster=pg_to_approve[0].cluster, view='requests') }}">{{ t.go_review }}</a>
+      </div>
+      {% endif %}
+      {% if to_review and active != 'jobs' %}
+      <div class="alert alert-danger d-flex align-items-center py-2">
+        <span>{{ t.review_banner.format(to_review|length) }}</span>
+        <a class="ms-auto btn btn-sm btn-outline-dark" href="/jobs?view=review">{{ t.go_review }}</a>
+      </div>
+      {% endif %}
       {% if nav and not clusters %}
       <div class="alert alert-danger py-2">{{ t.no_clusters }}{% if discover_err %}<div class="cc-mono small mt-1">{{ discover_err }}</div>{% endif %}</div>
       {% endif %}
 {% block content %}{% endblock %}
     </main>
     <footer class="cc-footer">
-      <span>{{ t.app_name }} v{{ version }}</span>
       <span class="ms-auto">{{ t.footer_notice }}</span>
     </footer>
   </div>
@@ -111,5 +140,7 @@
 {% endblock %}
 <script src="{{ url_for('static', filename='bootstrap.bundle.min.js') }}?v={{ asset_ver }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ asset_ver }}"></script>
+<script src="{{ url_for('static', filename='tour.js') }}?v={{ asset_ver }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

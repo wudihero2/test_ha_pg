@@ -41,6 +41,10 @@ class Executor:
         """The node's container output (Patroni + PostgreSQL) of the last `since_seconds`."""
         raise NotImplementedError
 
+    def run_input(self, node, script, payload, timeout=60):
+        """Run a command with sensitive input over stdin, never in command arguments."""
+        raise NotImplementedError
+
     @staticmethod
     def wrap(script, timeout):
         return ["timeout", "--kill-after=10", str(int(timeout)), "bash", "-c", script]

@@ -1,0 +1,67 @@
+{% extends "postgres.html" %}
+{% set op_labels = {'create_user': t.pg_create_user, 'create_role': t.pg_create_role, 'password': t.pg_password,
+  'create_database': t.pg_create_database, 'membership': t.pg_membership, 'privileges': t.pg_privileges,
+  'object_privileges': t.pg_set_privileges, 'access': t.pg_access} %}
+{% macro summary(r) -%}
+{%- for k, v in r.summary_obj.items() if k not in ('operation', 'object_ids') -%}
+{{ t.get('pg_f_' ~ k) }}: {{ v|join(', ') if v is iterable and v is not string else v }}{{ ' · ' if not loop.last }}
+{%- endfor -%}
+{%- endmacro %}
+{% block pg_content %}
+<div class="cc-panel mb-3">
+  <div class="cc-toolbar">{% include "_pg_tabs.html" %}<span class="cc-count">{{ reqs|length }}</span></div>
+  <p class="px-3 pt-2 cc-help mb-0">{{ t.pg_requests_intro }}</p>
+  <div class="table-responsive"><table class="table cc-table align-middle mb-0">
+    <thead><tr><th>{{ t.pg_request_no }}</th><th>{{ t.col_created }}</th><th>{{ t.col_user }}</th><th>{{ t.pg_operation }}</th><th>{{ t.pg_request_content }}</th><th>{{ t.col_status }}</th><th>{{ t.col_actions }}</th></tr></thead>
+    <tbody>{% for r in reqs %}<tr>
+      <td class="cc-mono">{{ r.id }}</td>
+      <td class="cc-mono text-nowrap">{{ fmt(r.created_at, false) }}</td>
+      <td class="cc-mono">{{ r.user }}</td>
+      <td>{{ op_labels.get(r.operation, r.operation) }}</td>
+      <td class="cc-cell-clip" title="{{ summary(r) }}">{{ summary(r) }}</td>
+      <td>{{ m.job_status(r.status, t) }}</td>
+      <td class="text-nowrap"><button type="button" class="btn btn-sm {{ 'btn-primary' if r.may_decide else 'btn-outline-primary' }}" data-bs-toggle="modal" data-bs-target="#pg-req-{{ r.id }}">{{ t.pg_review_request if r.may_decide else t.pg_view_request }}</button></td>
+    </tr>{% else %}<tr><td colspan="7" class="text-center text-secondary py-4">{{ t.pg_no_requests }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% for r in reqs %}
+{% call m.modal('pg-req-' ~ r.id, t.pg_request_title.format(r.id), t, large=true, auto=open_id == r.id) %}
+  {% if error and open_id == r.id %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+  <dl class="cc-kv mb-2">
+    <div><dt>{{ t.pg_operation }}</dt><dd>{{ op_labels.get(r.operation, r.operation) }}</dd></div>
+    <div><dt>{{ t.col_status }}</dt><dd>{{ m.job_status(r.status, t) }}{% if r.message %} <span class="text-danger">{{ t.get(r.message) }}</span>{% endif %}</dd></div>
+    <div><dt>{{ t.col_user }}</dt><dd class="cc-mono">{{ r.user }} · {{ fmt(r.created_at) }}</dd></div>
+    <div><dt>{{ t.reason }}</dt><dd class="text-break">{{ r.reason }}</dd></div>
+    {% if r.ticket %}<div><dt>{{ t.ticket }}</dt><dd class="cc-mono">{{ r.ticket }}</dd></div>{% endif %}
+    {% if r.status == 'pending' %}<div><dt>{{ t.pg_expires }}</dt><dd class="cc-mono">{{ fmt(r.expires_at) }}</dd></div>{% endif %}
+    {% if r.decided_by %}<div><dt>{{ t.pg_decided_by }}</dt><dd class="cc-mono">{{ r.decided_by }} · {{ fmt(r.decided_at) }}</dd></div>{% endif %}
+    {% if r.decided_note %}<div><dt>{{ t.pg_decided_note }}</dt><dd class="text-break">{{ r.decided_note }}</dd></div>{% endif %}
+  </dl>
+  <div class="form-label mb-1">{{ t.pg_sql_preview }}</div>
+  <pre class="cc-sql-preview">{{ r.sql }}</pre>
+  {% if r.may_decide %}
+  <p class="cc-help">{{ t.pg_approve_help }}</p>
+  <form method="post" action="{{ url_for('pg_decide', req_id=r.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="form-label d-block">{{ t.pg_decision_note }}<textarea class="form-control mt-1" name="note" rows="2" maxlength="2000"></textarea></label>
+    <div class="cc-dialog-actions">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.confirm_cancel }}</button>
+      <button type="submit" class="btn btn-outline-danger" name="decision" value="reject">{{ t.reject_go }}</button>
+      <button type="submit" class="btn btn-primary" name="decision" value="approve"{% if not secure %} disabled{% endif %}>{{ t.pg_approve_go }}</button>
+    </div>
+  </form>
+  {% elif r.may_cancel %}
+  <p class="cc-help">{{ t.waiting_approval }}{% if r.self_approver %} {{ t.err_self_approve }}{% endif %}</p>
+  <form method="post" action="{{ url_for('pg_decide', req_id=r.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="cc-dialog-actions">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button>
+      <button type="submit" class="btn btn-outline-danger" name="decision" value="cancel" data-confirm="{{ t.pg_cancel_confirm }}">{{ t.cancel_request }}</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+  {% endif %}
+{% endcall %}
+{% endfor %}
+{% endblock %}

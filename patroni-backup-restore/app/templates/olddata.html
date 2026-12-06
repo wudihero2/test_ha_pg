@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_table.html" as tbl %}
+{% import "_macros.html" as m %}
+{% block title %}{{ t.nav_olddata }}{% endblock %}
+{% block content %}
+{% for e in errors %}<div class="alert alert-warning py-2 cc-mono small">{{ e }}</div>{% endfor %}
+{% if busy %}<div class="alert alert-secondary py-2">{{ t.olddata_busy }}</div>{% endif %}
+<div class="cc-panel">
+  <div class="cc-toolbar" data-tour="10" data-tour-text="{{ t.tour_olddata }}"><span class="cc-help">{{ t.table_rows.format(dirs|length) }}</span>
+    {% set total = dirs|selectattr('kb', 'ne', none)|sum(attribute='kb') if dirs else 0 %}
+    {% if dirs %}<span class="cc-help">{{ t.olddata_total }} {{ m.size((total or 0) * 1024) }}</span>{% endif %}
+    <a class="ms-auto btn btn-sm btn-outline-primary" href="/olddata">{{ t.refresh }}</a></div>
+  <details class="cc-disclosure px-3 py-2">{{ m.disclosure(t.more_details, t) }}<p class="cc-help mt-2 mb-0">{{ t.olddata_help }}</p></details>
+  {{ tbl.chips(table, t) }}
+  <div class="table-responsive">
+  <table class="table cc-table align-middle mb-0">
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}{% if nav.can_cleanup %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for d in dirs %}
+      <tr>
+        <td class="cc-mono">{{ d.node }}</td>
+        <td class="cc-mono">{{ d.name }}</td>
+        <td>{% if d.job %}{{ m.job_link(d.job, t) }}{% else %}<span class="cc-help">{{ t.olddata_failed_bootstrap }}</span>{% endif %}</td>
+        <td class="cc-num">{{ fmt_epoch(d.mtime) }}</td>
+        <td class="text-end cc-num">{{ m.size(d.kb * 1024) if d.kb is not none else '—' }}</td>
+        {% if nav.can_cleanup %}<td class="text-end">
+          <form method="post" action="/olddata/delete" class="m-0" data-confirm="{{ t.olddata_confirm.format(d.name, d.node) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cluster" value="{{ cur }}">
+            <input type="hidden" name="node" value="{{ d.node }}"><input type="hidden" name="name" value="{{ d.name }}">
+            <button class="btn btn-sm btn-outline-danger"{% if busy %} disabled{% endif %}>{{ t.delete }}</button>
+          </form></td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="text-center text-secondary py-4">{{ t.olddata_none }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

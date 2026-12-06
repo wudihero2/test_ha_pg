@@ -5,6 +5,7 @@ RBAC needed by the console's ServiceAccount (deploy/k8s/console.yaml): pods get/
 """
 from kubernetes import client, config
 from kubernetes.stream import stream
+import time
 
 from . import Executor, ExecResult
 
@@ -62,6 +63,32 @@ class K8sExecutor(Executor):
             return ExecResult(125, f"k8s: {e.status} {e.reason}")
         except Exception as e:  # websocket errors etc.
             return ExecResult(125, f"k8s: {e}")
+
+    def run_input(self, node, script, payload, timeout=60):
+        resp = None
+        try:
+            with client.ApiClient() as api_client:
+                api = client.CoreV1Api(api_client=api_client)
+                resp = stream(api.connect_get_namespaced_pod_exec, node, self.ns,
+                              command=self.wrap(script, timeout), stderr=True, stdin=True,
+                              stdout=True, tty=False, _preload_content=False, **self._kw(node))
+                resp.write_stdin(payload)
+                out, deadline = [], time.monotonic() + timeout + 15
+                while resp.is_open() and time.monotonic() < deadline:
+                    resp.update(timeout=1)
+                    if resp.peek_stdout():
+                        out.append(resp.read_stdout())
+                    if resp.peek_stderr():
+                        out.append(resp.read_stderr())
+                if resp.is_open():
+                    return ExecResult(124, "k8s input command timed out")
+                rc = resp.returncode
+                return ExecResult(rc if rc is not None else 1, "".join(out))
+        except Exception:
+            return ExecResult(125, "k8s input command failed")
+        finally:
+            if resp is not None:
+                resp.close()
 
     def logs(self, node, since_seconds, tail=2000):
         try:

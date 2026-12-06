@@ -2,6 +2,7 @@
 import time
 
 import docker
+from docker.utils.socket import frames_iter
 
 from . import Executor, ExecResult
 
@@ -28,6 +29,27 @@ class DockerExecutor(Executor):
             return ExecResult(rc, (out or b"").decode("utf-8", "replace"))
         except docker.errors.DockerException as e:
             return ExecResult(125, f"docker: {e}")
+
+    def run_input(self, node, script, payload, timeout=60):
+        sock = None
+        try:
+            api = self.client.api
+            command = api.exec_create(node, self.wrap(script, timeout), user="postgres", stdin=True)
+            sock = api.exec_start(command["Id"], socket=True)
+            transport = getattr(sock, "_sock", sock)
+            transport.settimeout(timeout + 15)
+            transport.sendall(payload.encode("utf-8"))
+            out = b"".join(data for _, data in frames_iter(sock, tty=False))
+            return ExecResult(api.exec_inspect(command["Id"])["ExitCode"], out.decode("utf-8", "replace"))
+        except Exception:
+            return ExecResult(125, "docker input command failed")
+        finally:
+            if sock is not None:
+                response = getattr(sock, "_response", None)
+                if response is not None:
+                    response.close()
+                else:
+                    sock.close()
 
     def logs(self, node, since_seconds, tail=2000):
         try:

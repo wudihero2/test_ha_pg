@@ -1,5 +1,6 @@
 """Reading cluster / backup state and the node-level operations the restore job is built from."""
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -248,6 +249,51 @@ fi
                 if any(k in ln for k in ("FATAL", "PANIC", "ERROR", "renaming data directory", "failed attempt"))
                 and not any(n in ln for n in self.NOISE)]
         return keep[-limit:]
+
+    # ── old data directories (kept by restores, or left by failed bootstraps) ──
+
+    def _old_dir_re(self):
+        base = re.escape(self.data.rsplit("/", 1)[1])
+        return re.compile(rf"^{base}(\.before-pitr-(\d+)|\.failed[\w.-]*|_\d[\w.-]*)$")
+
+    def old_dirs(self, node):
+        """[{node, name, kb, mtime, job}] next to the data directory on `node`."""
+        parent, base = self.data.rsplit("/", 1)
+        script = f"""
+cd {q(parent)} 2>/dev/null || exit 0
+for d in {q(base)}.before-pitr-* {q(base)}.failed* {q(base)}_[0-9]*; do
+  [ -d "$d" ] || continue
+  printf '%s\t%s\t%s\n' "$d" "$(du -sk "$d" 2>/dev/null | cut -f1)" "$(stat -c %Y "$d")"
+done
+"""
+        res = self.ex.run(node, script, timeout=600)
+        out, rx = [], self._old_dir_re()
+        for ln in (res.out or "").splitlines() if res.ok else []:
+            parts = ln.split("\t")
+            if len(parts) != 3 or not rx.match(parts[0]):
+                continue
+            m = rx.match(parts[0])
+            out.append({"node": node, "name": parts[0],
+                        "kb": int(parts[1]) if parts[1].isdigit() else None,
+                        "mtime": int(parts[2]) if parts[2].isdigit() else None,
+                        "job": int(m.group(2)) if m.group(2) else None})
+        return out, ("" if res.ok else res.out.strip()[-300:])
+
+    def all_old_dirs(self):
+        nodes = self.ex.nodes(self.name)
+        if not nodes:
+            return [], []
+        with ThreadPoolExecutor(max_workers=min(8, len(nodes))) as pool:
+            results = list(pool.map(self.old_dirs, nodes))
+        dirs = [d for r, _ in results for d in r]
+        errors = [f"{n}: {e}" for n, (_, e) in zip(nodes, results) if e]
+        return sorted(dirs, key=lambda d: (d["node"], d["name"])), errors
+
+    def delete_old_dir(self, node, name):
+        if not self._old_dir_re().match(name or ""):
+            raise ValueError(f"not an old data directory: {name!r}")
+        parent = self.data.rsplit("/", 1)[0]
+        return self.ex.run(node, f"cd {q(parent)} && rm -rf -- {q(name)} && echo removed {q(name)}", timeout=900)
 
     def wipe_data(self, node):
         return self.ex.run(node, f"rm -rf {q(self.data)} && echo wiped", timeout=600)

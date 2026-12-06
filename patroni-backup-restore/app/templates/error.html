@@ -4,7 +4,7 @@
 <div class="cc-panel cc-narrow mx-auto mt-4">
   <div class="cc-panel-head">{{ t.err_title }} · {{ code }}</div>
   <div class="cc-panel-body">
-    <p class="mb-3">{% if code == 403 %}{{ t.err_403 }}{% elif code == 404 %}{{ t.err_404 }}{% else %}{{ message }}{% endif %}</p>
+    <p class="mb-3">{% if message %}{{ message }}{% elif code == 403 %}{{ t.err_403 }}{% elif code == 404 %}{{ t.err_404 }}{% else %}{{ t.err_title }}{% endif %}</p>
     <a class="btn btn-primary btn-sm" href="/">{{ t.back_home }}</a>
   </div>
 </div>

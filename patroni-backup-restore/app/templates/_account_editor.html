@@ -1,0 +1,39 @@
+{% import "_macros.html" as m %}
+<div data-account-editor data-title="{{ t.account_edit_title.format(a.name) }}">
+  {% for e in errors %}<div class="alert alert-danger py-2" role="alert">{{ e }}</div>{% endfor %}
+  {% if a.status == 'pending' %}<div class="alert alert-info py-2">{{ t.acct_pending_hint }}{% if a.row.note %}<div class="mt-1">{{ t.signup_note }}：「{{ a.row.note }}」</div>{% endif %}</div>{% endif %}
+  <div data-editor-view="edit"{% if temp %} hidden{% endif %}>
+    <div class="cc-page-actions mb-3">
+      <button type="button" class="btn btn-sm btn-outline-danger" data-editor-show="reset">{{ t.pw_reset }}</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-editor-show="info">{{ t.acct_info }}</button>
+      {% if locked %}<form method="post" action="{{ url_for('account_unlock', name=a.name, dialog=1) }}" class="m-0"><input type="hidden" name="csrf" value="{{ csrf }}"><span class="cc-tag cc-tag-warn">{{ t.acct_locked }}</span> <button class="btn btn-outline-secondary btn-sm">{{ t.unlock }}</button></form>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('account_save', name=a.name, dialog=1) }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="cc-form">
+        <div class="cc-row"><div class="cc-row-label"><label for="edit-display">{{ t.display_name }}</label></div><div class="cc-row-ctl"><input class="form-control cc-ctl" id="edit-display" name="display" value="{{ form.get('display', '') if form is not none else a.display }}" maxlength="60"></div></div>
+        <div class="cc-row"><div class="cc-row-label"><label for="edit-status">{{ t.col_state }}</label></div><div class="cc-row-ctl"><select class="form-select cc-ctl" id="edit-status" name="status">
+          {% set status = form.get('status') if form is not none else ('active' if a.status == 'pending' else a.status) %}
+          {% for s in ('pending', 'active', 'disabled') if s != 'pending' or a.status == 'pending' %}<option value="{{ s }}"{% if status == s %} selected{% endif %}>{{ t.get('acct_' ~ s) }}</option>{% endfor %}
+        </select></div></div>
+        {% with sel_roles=form.getlist('roles') if form is not none else a.roles, sel_clusters=form.getlist('clusters') if form is not none else a.clusters %}{% include "_account_fields.html" %}{% endwith %}
+      </div>
+      {{ m.dialog_actions(t.acct_activate if a.status == 'pending' else t.save, t) }}
+    </form>
+  </div>
+  <div data-editor-view="reset"{% if not temp %} hidden{% endif %}>
+    {% if temp %}<div class="alert alert-success py-2" role="status">{{ t.pw_reset_done.format(a.name) }} <code class="cc-temp-pw">{{ temp }}</code><div class="cc-help mt-1">{{ t.temp_pw_hint }}</div></div>
+    {% else %}<p>{{ t.pw_reset_confirm.format(a.name) }}</p><p class="cc-help">{{ t.pw_reset_help }}</p>{% endif %}
+    <form method="post" action="{{ url_for('account_reset', name=a.name, dialog=1) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-editor-show="edit">{{ t.account_back_edit }}</button><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button>{% if not temp %}<button type="submit" class="btn btn-danger">{{ t.pw_reset_go }}</button>{% endif %}</div>
+    </form>
+  </div>
+  <div data-editor-view="info" hidden>
+    <dl class="cc-kv cc-kv-wide">
+      <div><dt>{{ t.created }}</dt><dd class="cc-num">{{ fmt(a.row.created_at) }} · {{ a.row.created_by or '—' }}</dd></div>
+      <div><dt>{{ t.updated }}</dt><dd class="cc-num">{{ fmt(a.row.updated_at) or '—' }}</dd></div>
+      <div><dt>{{ t.last_login }}</dt><dd class="cc-num">{{ fmt(a.row.last_login) or '—' }}</dd></div>
+    </dl>
+    <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-editor-show="edit">{{ t.account_back_edit }}</button><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+  </div>
+</div>

@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_table.html" as tbl %}
+{% macro role_select(operation, name, label, logins=false, choices=none) %}
+<label class="form-label d-block">{{ label }}
+  <select class="form-select mt-1" name="{{ name }}" required><option value="">{{ t.pg_choose }}</option>
+  {% for r in (choices if choices is not none else pg_roles) if not logins or r.login %}<option value="{{ r.name }}"{% if pg_operation == operation and pg_form.get(name) == r.name %} selected{% endif %}>{{ r.name }} · {{ r.kind }}</option>{% endfor %}
+  </select>
+</label>
+{% endmacro %}
+{% macro name_input(operation) %}
+<label class="form-label d-block">{{ t.pg_name }}<input class="form-control mt-1" name="name" value="{{ pg_form.get('name', '') if pg_operation == operation else '' }}" required pattern="[a-z_][a-z0-9_]{0,62}" maxlength="63" autocomplete="off"></label>
+<div class="cc-help mb-3">{{ t.pg_name_hint }}</div>
+{% endmacro %}
+{% macro password_input() %}
+<label class="form-label d-block">{{ t.password }}<input class="form-control mt-1" type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" data-sensitive></label>
+<div class="cc-help mb-3">{{ t.pg_password_hint }}</div>
+{% endmacro %}
+{% macro mode_select(operation) %}
+<label class="form-label d-block">{{ t.pg_mode }}<select class="form-select mt-1" name="mode"><option value="grant">{{ t.pg_grant }}</option><option value="revoke"{% if pg_operation == operation and pg_form.get('mode') == 'revoke' %} selected{% endif %}>{{ t.pg_revoke }}</option></select></label>
+{% endmacro %}
+{% macro open_button(operation, label, primary=false, menu=false) %}
+<button type="button" class="{{ 'dropdown-item' if menu else 'btn btn-sm ' ~ ('btn-primary' if primary else 'btn-outline-primary') }}" data-bs-toggle="modal" data-bs-target="#pg-{{ operation }}"{% if not menu %} data-tour="{{ 12 if operation in ('create_user', 'create_database') else 13 }}" data-tour-text="{{ t.tour_pg_create if operation == 'create_user' else t.get('tour_pg_' ~ operation) }}"{% endif %}{% if blocked %} disabled{% endif %}>{{ label }}</button>
+{% endmacro %}
+{% macro request_fields(operation) %}{% if pg_request_mode %}
+<div class="alert alert-info py-2 mt-2">{{ t.pg_request_notice }}</div>
+<label class="form-label d-block">{{ t.reason }}<textarea class="form-control mt-1" name="reason" rows="2" required minlength="5" maxlength="2000" placeholder="{{ t.pg_reason_ph }}">{{ pg_req.get('reason', '') if pg_operation == operation else '' }}</textarea></label>
+<label class="form-label d-block">{{ t.ticket }}<input class="form-control mt-1" name="ticket" maxlength="100" placeholder="CHG-12345" value="{{ pg_req.get('ticket', '') if pg_operation == operation else '' }}"></label>
+{% endif %}{% endmacro %}
+{% macro sql_preview(operation) %}
+<div class="form-label mb-1 mt-2">{{ t.pg_sql_preview }}</div>
+<pre class="cc-sql-preview" data-pg-preview="{{ url_for('pg_preview', operation=operation, cluster=cur) }}" data-empty="{{ t.pg_sql_preview_empty }}" aria-live="polite">{{ t.pg_sql_preview_empty }}</pre>
+{% endmacro %}
+{% macro submit_label(label) %}{{ t.pg_submit_request if pg_request_mode else label }}{% endmacro %}
+{% macro operation_dialog(operation, label, submit=none, preview=false, large=false) %}
+{% set content = caller() %}
+{% call m.modal('pg-' ~ operation, label, t, auto=pg_operation == operation, large=large) %}
+  <p class="cc-help">{{ t.summary_cluster }} <strong class="cc-mono">{{ cur }}</strong></p>
+  {% if error and pg_operation == operation %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('pg_change', operation=operation, **table.params) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cluster" value="{{ cur }}">
+    <fieldset{% if blocked %} disabled{% endif %}>{{ content }}{% if preview %}{{ sql_preview(operation) }}{% endif %}{{ request_fields(operation) }}</fieldset>
+    {{ m.dialog_actions(submit_label(submit or label), t, disabled=blocked) }}
+  </form>
+{% endcall %}
+{% endmacro %}
+{% macro access_dialog(back_view) %}
+{% call operation_dialog('access', t.pg_access, t.pg_apply, preview=true, large=true) %}
+  <input type="hidden" name="back_view" value="{{ back_view }}">
+  {% if back_view == 'objects' %}<input type="hidden" name="back_database" value="{{ pg_database }}"><input type="hidden" name="back_kind" value="{{ pg_kind }}"><input type="hidden" name="back_schema" value="{{ pg_schema }}">{% endif %}
+  <p class="cc-help">{{ t.pg_access_intro }}</p>
+  <div class="row g-2">
+    <div class="col-sm-6">{{ role_select('access', 'role', t.pg_recipient) }}</div>
+    <div class="col-sm-6"><label class="form-label d-block">{{ t.pg_database }}<select name="database" class="form-select mt-1" required data-access-database data-schema-url="{{ url_for('pg_schemas', cluster=cur) }}"><option value="">{{ t.pg_choose }}</option>{% for d in pg_object_databases %}<option value="{{ d.name }}"{% if pg_form.get('database') == d.name and pg_operation == 'access' %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label></div>
+  </div>
+  <div class="form-label mb-1">Schema</div>
+  <div class="cc-check-list mb-2" data-access-schemas data-selected="{{ pg_access_schemas|tojson|forceescape }}" data-loading="{{ t.pg_loading_schemas }}" data-failed="{{ t.pg_schema_failed }}" data-empty="{{ t.pg_access_pick_db }}" data-owner="{{ t.pg_owner }}"><span class="cc-help">{{ t.pg_access_pick_db }}</span></div>
+  <div class="form-label mb-1">{{ t.pg_access_level }}</div>
+  <div class="cc-choice-list mb-2">
+    {% for level in ('readonly', 'readwrite', 'revoke') %}
+    <label class="form-check"><input class="form-check-input" type="radio" name="level" value="{{ level }}" required{% if (pg_form.get('level') or 'readonly') == level %} checked{% endif %}>
+      <span class="form-check-label"><strong>{{ t.get('pg_level_' ~ level) }}</strong> <span class="cc-help">{{ t.get('pg_level_' ~ level ~ '_help') }}</span></span></label>
+    {% endfor %}
+  </div>
+  <label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="future" value="1"{% if pg_operation != 'access' or pg_form.get('future') == '1' %} checked{% endif %}>
+    <span class="form-check-label">{{ t.pg_access_future }}</span></label>
+  <label class="form-label d-block ms-4">{{ t.pg_access_creator }}<select name="creator" class="form-select form-select-sm mt-1"><option value="">{{ t.pg_access_creator_owner }}</option>{% for r in pg_all_roles %}<option value="{{ r.name }}"{% if pg_operation == 'access' and pg_form.get('creator') == r.name %} selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></label>
+  <p class="cc-help ms-4">{{ t.pg_access_future_help }}</p>
+{% endcall %}
+{% endmacro %}
+{% block title %}{{ t.nav_postgres }}{% endblock %}
+{% block content %}
+<div class="d-flex mb-3">{{ m.back_link('/', t.back_home) }}</div>
+<p class="cc-help">{{ t.pg_intro }} <strong class="cc-mono">{{ cur }}</strong></p>
+{% if pg_request_mode %}<div class="alert alert-info py-2">{{ t.pg_mode_request }}</div>{% elif pg_mode == 'view' %}<div class="alert alert-secondary py-2">{{ t.pg_mode_view }}</div>{% endif %}
+{% if saved == 'requested' %}<div class="alert alert-success py-2">{{ t.pg_requested }}</div>{% elif saved %}<div class="alert alert-success py-2">{{ t.pg_saved }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+{% if busy and pg_mode == 'direct' %}<div class="alert alert-warning py-2">{{ t.pg_busy }}</div>{% endif %}
+{% if not secure %}<div class="alert alert-warning py-2">{{ t.pg_https }}</div>{% endif %}
+{% block pg_content %}
+<div class="cc-panel mb-3">
+  <div class="cc-toolbar">{% include "_pg_tabs.html" %}<span class="cc-count">{{ rows|length }}</span>
+  <div class="cc-page-actions ms-auto">
+    {% if not pg_can_change %}
+    {% elif view == 'roles' %}
+      {{ open_button('access', t.pg_access) }}
+      {{ open_button('create_user', t.pg_create_user, primary=true) }}
+      {{ open_button('membership', t.pg_membership) }}
+      <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-tour="14" data-tour-text="{{ t.tour_pg_more }}" data-bs-toggle="dropdown" aria-expanded="false"{% if blocked %} disabled{% endif %}>{{ t.more_actions }}</button>
+        <ul class="dropdown-menu dropdown-menu-end"><li>{{ open_button('create_role', t.pg_create_role, menu=true) }}</li><li>{{ open_button('password', t.pg_password, menu=true) }}</li></ul>
+      </div>
+    {% else %}{{ open_button('create_database', t.pg_create_database, primary=true) }}{{ open_button('privileges', t.pg_privileges) }}{% endif %}
+  </div></div>
+  {{ tbl.chips(table, t) }}
+  <div class="table-responsive"><table class="table cc-table align-middle mb-0">
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}{% if view == 'roles' %}<th>{{ t.col_actions }}</th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td class="cc-mono fw-semibold">{{ r.name }}</td>
+      {% if view == 'roles' %}<td class="cc-mono">{{ r.kind }}</td><td class="cc-mono">{{ r.member_of or '—' }}</td><td>{{ t.pg_monitor_role if r.protection == 'monitor' else t.pg_protected_short if r.protected else t.pg_normal }}</td>
+      <td class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#pg-role-privileges" data-role-url="{{ url_for('pg_role_privileges', name=r.name, cluster=cur) }}" data-role-name="{{ r.name }}">{{ t.pg_view_role_privileges }}</button>
+        {% if pg_can_change and r.protection == 'no' %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#pg-access" data-pg-role="{{ r.name }}"{% if blocked %} disabled{% endif %}>{{ t.pg_access_for_role }}</button>{% endif %}</td>
+      {% else %}<td class="cc-mono">{{ r.owner }}</td><td>{{ r.encoding }}</td><td class="cc-cfg">{{ r.privileges }}</td>{% endif %}
+    </tr>{% else %}<tr><td colspan="5" class="text-center text-secondary py-4">{{ t.pg_empty }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% call m.modal('pg-role-privileges', t.pg_role_privileges_title, t, large=true) %}
+  <div data-role-privileges data-loading="{{ t.pg_loading }}" data-failed="{{ t.pg_failed }}"></div>
+  <div class="cc-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+{% endcall %}
+{% if not pg_can_change %}
+{% elif view == 'roles' %}
+  {{ access_dialog('roles') }}
+  {% call operation_dialog('create_user', t.pg_create_user) %}{{ name_input('create_user') }}{{ password_input() }}{% endcall %}
+  {% call operation_dialog('create_role', t.pg_create_role, preview=true) %}{{ name_input('create_role') }}{% endcall %}
+  {% call operation_dialog('password', t.pg_password) %}{{ role_select('password', 'name', t.pg_role, true) }}{{ password_input() }}{% endcall %}
+  {% call operation_dialog('membership', t.pg_membership, t.pg_apply, preview=true) %}
+    {{ mode_select('membership') }}
+    {{ role_select('membership', 'role', t.pg_source_role, choices=pg_grant_roles) }}
+    <div class="cc-grant-arrow" aria-hidden="true">↓</div>
+    {{ role_select('membership', 'member', t.pg_recipient) }}
+    <div class="cc-action-preview my-3" role="status" aria-live="polite" data-membership-preview
+         data-grant="{{ t.pg_membership_grant }}" data-revoke="{{ t.pg_membership_revoke }}" data-empty="{{ t.pg_membership_choose }}">{{ t.pg_membership_choose }}</div>
+    <p class="cc-help">{{ t.pg_membership_example }}</p>
+    <details class="cc-disclosure">{{ m.disclosure(t.more_details, t) }}<p class="cc-help mt-2 mb-0">{{ t.pg_membership_hint }}</p></details>
+  {% endcall %}
+{% else %}
+  {% call operation_dialog('create_database', t.pg_create_database, preview=true) %}
+    {{ name_input('create_database') }}{{ role_select('create_database', 'owner', t.pg_owner) }}<p class="cc-help">{{ t.pg_database_hint }}</p>
+  {% endcall %}
+  {% call operation_dialog('privileges', t.pg_privileges, t.pg_apply, preview=true) %}
+    <label class="form-label d-block">{{ t.pg_database }}<select name="database" class="form-select mt-1" required><option value="">{{ t.pg_choose }}</option>{% for d in pg_databases %}<option value="{{ d.name }}"{% if pg_form.get('database') == d.name %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+    {{ role_select('privileges', 'role', t.pg_recipient) }}{{ mode_select('privileges') }}
+    <div class="d-flex flex-wrap gap-3 my-3">{% for privilege in ('CONNECT', 'CREATE', 'TEMPORARY') %}<label class="form-check"><input type="checkbox" class="form-check-input" name="privilege" value="{{ privilege }}"{% if privilege in pg_privileges %} checked{% endif %}> <span class="form-check-label">{{ privilege }}</span></label>{% endfor %}</div>
+    <p class="cc-help">{{ t.pg_privileges_hint }}</p>
+  {% endcall %}
+{% endif %}
+{% endblock %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='pg.js') }}?v={{ asset_ver }}"></script>{% endblock %}

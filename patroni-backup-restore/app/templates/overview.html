@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_table.html" as tbl %}
 {% import "_macros.html" as m %}
 {% block title %}{{ t.nav_overview }}{% endblock %}
 {% block content %}
@@ -9,7 +10,7 @@
 {% if arch_bad %}<div class="alert alert-warning py-2">{{ t.archive_failed }}: <span class="cc-mono">{{ d.arch.failed_wal }}</span> {{ fmt(d.arch.failed_time) }}</div>{% endif %}
 
 <div class="cc-panel mb-3">
-  <div class="cc-sum">
+  <div class="cc-sum" data-tour="10" data-tour-text="{{ t.tour_health }}">
     <div class="cc-sum-item">
       <div class="cc-sum-k">{{ t.stat_health }}</div>
       <div class="cc-sum-v"><span class="cc-health cc-health-{{ v.health }}">{{ t.get('health_' ~ v.health) }}</span></div>
@@ -31,6 +32,8 @@
       <a class="btn btn-sm btn-outline-primary" href="/">{{ t.refresh }}</a>
     </div>
   </div>
+  <details class="cc-disclosure"{% if v.health != 'healthy' %} open{% endif %}>
+  {{ m.disclosure(t.node_details, t, tour=11, help=t.tour_nodes) }}
   <div class="cc-nodes">
     {% for n in v.nodes %}
     <div class="cc-node">
@@ -46,19 +49,17 @@
     <span class="cc-help">—</span>
     {% endfor %}
   </div>
+  </details>
 </div>
 
 <div class="cc-panel">
   <div class="cc-panel-head">{{ t.panel_backups }} <span class="cc-count">{{ d.backups|length }}</span>
     {% if d.status and d.status.code != 0 %}<span class="ms-auto cc-status cc-status-bad">{{ d.status.message }}</span>{% endif %}
   </div>
+  {{ tbl.chips(table, t) }}
   <div class="table-responsive">
   <table class="table cc-table align-middle mb-0">
-    <thead><tr>
-      <th>{{ t.col_stop }}</th><th>{{ t.col_type }}</th><th>{{ t.col_label }}</th>
-      <th class="text-end">{{ t.col_dbsize }}</th>
-      {% if nav.is_admin %}<th></th>{% endif %}
-    </tr></thead>
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}{% if nav.is_admin %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for b in d.backups %}
       <tr{% if not b.current_db %} class="cc-off"{% endif %}>
@@ -66,7 +67,7 @@
         <td>{{ m.btype(b.type, t) }}</td>
         <td class="cc-mono text-nowrap" title="WAL {{ b.wal_start }} – {{ b.wal_stop }} · {{ m.duration(b.duration, t)|trim }} · repo {{ m.size(b.repo_delta)|trim }}">{{ b.label }}{% if not b.current_db %} <span class="cc-help">({{ t.older_db }})</span>{% endif %}</td>
         <td class="text-end cc-num">{{ m.size(b.size) }}</td>
-        {% if nav.is_admin %}<td class="text-end">{% if b.current_db %}<a class="btn btn-sm btn-outline-primary text-nowrap" href="/restore?set={{ b.label|urlencode }}">{{ t.restore_here }}</a>{% endif %}</td>{% endif %}
+        {% if nav.is_admin %}<td class="text-end">{% if b.current_db %}<a class="btn btn-sm btn-outline-primary text-nowrap"  data-tour="30" data-tour-text="{{ t.tour_restore_here }}" href="/restore?set={{ b.label|urlencode }}">{{ t.restore_here }}</a>{% endif %}</td>{% endif %}
       </tr>
     {% else %}
       <tr><td colspan="5" class="text-center text-secondary py-4">{{ t.no_backups }}</td></tr>

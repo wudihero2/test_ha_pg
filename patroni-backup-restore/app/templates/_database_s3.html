@@ -1,0 +1,26 @@
+{% import "_macros.html" as m %}
+{% macro fields(id) -%}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="mb-3">
+  <label class="cc-label cc-req" for="{{ id }}-bucket">Bucket</label>
+  <input class="form-control" id="{{ id }}-bucket" name="bucket" value="{{ cfg.sqlite_s3_bucket }}" maxlength="63" required data-s3-location>
+</div>
+<div class="mb-3">
+  <label class="cc-label" for="{{ id }}-prefix">{{ t.db_s3_prefix }}</label>
+  <input class="form-control" id="{{ id }}-prefix" name="prefix" value="{{ cfg.sqlite_s3_prefix }}" maxlength="512" data-s3-location>
+</div>
+<div class="mb-3">
+  <label class="cc-label cc-req" for="{{ id }}-access">Access Key</label>
+  <input class="form-control" id="{{ id }}-access" name="access_key" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" required data-s3-credential>
+</div>
+<div class="mb-3">
+  <label class="cc-label cc-req" for="{{ id }}-secret">Secret Key</label>
+  <input class="form-control" id="{{ id }}-secret" name="secret_key" type="password" maxlength="1024" autocomplete="new-password" required data-s3-credential>
+</div>
+<details class="cc-disclosure mb-3">
+  {{ m.disclosure(t.db_s3_temporary, t) }}
+  <label class="cc-label mt-2" for="{{ id }}-token">Session Token</label>
+  <input class="form-control" id="{{ id }}-token" name="session_token" type="password" maxlength="4096" autocomplete="new-password" data-s3-credential>
+</details>
+<p class="cc-help">{{ t.db_s3_credentials_help }}</p>
+{%- endmacro %}

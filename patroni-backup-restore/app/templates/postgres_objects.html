@@ -1,0 +1,64 @@
+{% extends "postgres.html" %}
+{% macro scope_menu(label, value, items, key, tour=none) %}
+<div class="dropdown">
+  <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle cc-scope-btn" data-bs-toggle="dropdown" aria-expanded="false"{% if tour %} data-tour="{{ tour }}" data-tour-text="{{ t.tour_pg_objects }}"{% endif %}{% if not items %} disabled{% endif %}>{{ label }}：<strong class="cc-mono">{{ value or '—' }}</strong></button>
+  <ul class="dropdown-menu cc-scope-menu">{% for name in items %}<li><a class="dropdown-item cc-mono{% if name == value %} active{% endif %}" href="{{ scope_url(**{key: name}) if key != 'database' else scope_url(database=name, schema='') }}">{{ name }}</a></li>{% endfor %}</ul>
+</div>
+{% endmacro %}
+{% block pg_content %}
+<div class="cc-panel mb-3">
+  <div class="cc-toolbar">{% include "_pg_tabs.html" %}
+    {% if pg_can_change %}<div class="cc-page-actions ms-auto">
+      {% if rows %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#pg-object-privileges" data-pg-batch{% if blocked %} disabled{% endif %}>{{ t.pg_batch_privileges }}</button>{% endif %}
+      {{ open_button('access', t.pg_access) }}</div>{% endif %}
+  </div>
+  <div class="cc-scope-bar" data-tour="11" data-tour-text="{{ t.tour_pg_objects }}">
+    {{ scope_menu(t.pg_database, pg_database, pg_object_databases|map(attribute='name')|list, 'database') }}
+    {% if pg_kind != 'schema' %}<span class="cc-scope-sep" aria-hidden="true">›</span>{{ scope_menu('Schema', pg_schema, pg_schemas, 'schema') }}{% endif %}
+    <span class="cc-scope-sep" aria-hidden="true">›</span>
+    <div class="btn-group btn-group-sm cc-kind-group" role="group" aria-label="{{ t.pg_object_kind }}">
+      {% for kind in pg_kinds %}<a class="btn {{ 'btn-primary' if kind == pg_kind else 'btn-outline-primary' }}" href="{{ scope_url(kind=kind) }}"{% if kind == pg_kind %} aria-current="page"{% endif %}>{{ t.get('pg_kind_' ~ kind) }}</a>{% endfor %}
+    </div>
+    <span class="cc-count ms-auto">{{ t.table_rows.format(rows|length) }}</span>
+  </div>
+  {% if not pg_object_databases %}<div class="px-3 pb-3 cc-help">{{ t.pg_no_object_database }}</div>{% endif %}
+  {{ tbl.chips(table, t) }}
+  <div class="table-responsive"><table class="table cc-table align-middle mb-0">
+    <thead data-tour="20" data-tour-text="{{ t.tour_table }}"><tr>{{ tbl.heads(table, t) }}<th>{{ t.col_actions }}</th></tr></thead>
+    <tbody>{% for obj in rows %}<tr>
+      <td class="cc-mono text-break">{{ obj.name }}</td><td class="cc-mono">{{ obj.schema }}</td><td class="cc-mono">{{ obj.owner }}</td>
+      <td class="cc-acl-cell">{% for who, privs in obj.grantees[:3] %}<div class="cc-acl-line"><span class="cc-mono cc-acl-who">{{ who }}</span>{% for p in privs %}<span class="cc-acl-priv{% if p == 'ALL' %} cc-acl-all{% endif %}">{{ t.pg_all_owner if p == 'ALL' else p }}</span>{% endfor %}</div>{% else %}<span class="cc-help">{{ t.pg_no_direct_acl_short }}</span>{% endfor %}
+        {% if obj.grantees|length > 3 %}<div class="mt-1">{{ m.detail_button('pg-acl-' ~ obj.id, obj.privileges, obj.identity, t) }}</div>{% endif %}</td>
+      <td class="text-nowrap">{% if pg_can_change %}<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#pg-object-privileges" data-pg-object-id="{{ obj.id }}" data-pg-object-name="{{ obj.identity }}" data-tour="30" data-tour-text="{{ t.tour_pg_object_grant }}"{% if blocked %} disabled{% endif %}>{{ t.pg_set_privileges }}</button>{% else %}<span class="cc-help">—</span>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="5" class="text-center text-secondary py-4">{{ t.pg_empty }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% if pg_can_change %}
+{{ access_dialog('objects') }}
+{% call m.modal('pg-object-privileges', t.pg_set_privileges, t, auto=pg_operation == 'object_privileges', large=true) %}
+  <p class="cc-help">{{ t.summary_cluster }}：{{ cur }} · {{ t.pg_database }}：{{ pg_database }}{% if pg_schema %} · Schema：{{ pg_schema }}{% endif %} · {{ t.get('pg_kind_' ~ pg_kind) }}</p>
+  {% if error and pg_operation == 'object_privileges' %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('pg_change', operation='object_privileges', **table.params) }}" data-object-grant>
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cluster" value="{{ cur }}">
+    <input type="hidden" name="database" value="{{ pg_database }}"><input type="hidden" name="kind" value="{{ pg_kind }}"><input type="hidden" name="schema" value="{{ pg_schema }}">
+    <fieldset{% if blocked %} disabled{% endif %}>
+      <div class="d-flex align-items-center mb-1"><span class="form-label mb-0">{{ t.pg_selected_objects }} <span class="cc-help" data-pg-selected-count data-format="{{ t.pg_selected_count }}"></span></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-pg-select="all">{{ t.pg_select_all }}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-1" data-pg-select="none">{{ t.pg_select_none }}</button></div>
+      <div class="cc-check-list mb-3" data-pg-objects>{% for obj in rows %}<label class="form-check"><input class="form-check-input" type="checkbox" name="object_id" value="{{ obj.id }}"{% if obj.id in pg_posted_ids %} checked{% endif %}><span class="form-check-label cc-mono">{{ obj.identity }}</span></label>{% endfor %}</div>
+      {{ role_select('object_privileges', 'role', t.pg_recipient, choices=pg_roles + [{'name': 'PUBLIC', 'kind': t.pg_public}]) }}
+      {{ mode_select('object_privileges') }}
+      <div class="form-label">{{ t.pg_selected_privileges }}</div>
+      <div class="d-flex flex-wrap gap-3 mb-3">{% for privilege in pg_allowed %}<label class="form-check"><input class="form-check-input" type="checkbox" name="privilege" value="{{ privilege }}"{% if privilege in pg_privileges %} checked{% endif %}><span class="form-check-label">{{ privilege }}</span></label>{% endfor %}</div>
+      <p class="cc-help">{{ t.get('pg_hint_' ~ pg_kind) }}</p>
+      <p class="cc-help">{{ t.pg_object_privileges_hint }}</p>
+      {{ sql_preview('object_privileges') }}
+      {{ request_fields('object_privileges') }}
+    </fieldset>
+    {{ m.dialog_actions(submit_label(t.pg_apply), t, disabled=blocked) }}
+  </form>
+{% endcall %}
+{% endif %}
+{{ m.detail_dialog(t) }}
+{% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='pg-objects.js') }}?v={{ asset_ver }}"></script>{% endblock %}

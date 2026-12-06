@@ -1,0 +1,36 @@
+name: UI preferences
+on:
+  pull_request:
+    paths: ['patroni-backup-restore/**', 'AGENTS.md', '.github/workflows/ui.yml']
+  push:
+    paths: ['patroni-backup-restore/**', 'AGENTS.md', '.github/workflows/ui.yml']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: patroni-backup-restore
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: 'patroni-backup-restore/requirements*.txt'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python tools/check_ui.py
+      - run: python -m unittest discover -s tests/integration -v
+        env:
+          PITR_PG_TEST_CONTAINER: ${{ job.services.postgres.id }}

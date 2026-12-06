@@ -1,0 +1,30 @@
+{% set scopes = {'schema': t.pg_scope_schema, 'owner': t.pg_scope_owner, 'tables': t.pg_scope_tables, 'sequences': t.pg_scope_sequences,
+  'default_tables': t.pg_scope_default_tables, 'default_sequences': t.pg_scope_default_sequences, 'default_functions': t.pg_scope_default_functions,
+  'default_types': t.pg_scope_default_types, 'default_schemas': t.pg_scope_default_schemas} %}
+{% macro via(v) -%}
+{%- if v == role -%}<span class="cc-tag cc-tag-info">{{ t.pg_via_direct }}</span>
+{%- elif v == 'PUBLIC' -%}<span class="cc-tag">{{ t.pg_via_public }}</span>
+{%- else -%}<span class="cc-tag cc-tag-warn">{{ t.pg_via_role.format(v) }}</span>{%- endif -%}
+{%- endmacro %}
+<div data-role-privileges-content>
+<p class="mb-2"><strong class="cc-mono">{{ role }}</strong></p>
+{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% else %}
+<p class="cc-help">{{ t.pg_role_privileges_help }}</p>
+<h3 class="fs-6 mt-3">{{ t.pg_database }}</h3>
+<div class="table-responsive"><table class="table cc-table table-sm align-middle mb-3">
+  <thead><tr><th>{{ t.pg_database }}</th><th>{{ t.pg_privilege }}</th><th>{{ t.pg_source }}</th></tr></thead>
+  <tbody>{% for d in data.databases %}<tr><td class="cc-mono">{{ d.database }}</td><td class="cc-mono">{{ d.privileges }}{% if d.owner %} · OWNER{% endif %}</td><td>{{ via(d.via) }}</td></tr>
+  {% else %}<tr><td colspan="3" class="text-secondary">{{ t.pg_empty }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% for db in data.objects %}
+<h3 class="fs-6 mt-3">{{ t.pg_database }} <span class="cc-mono">{{ db.database }}</span></h3>
+{% if db.error %}<div class="alert alert-warning py-2">{{ t.pg_failed }}</div>{% else %}
+<div class="table-responsive"><table class="table cc-table table-sm align-middle mb-2">
+  <thead><tr><th>Schema</th><th>{{ t.pg_scope }}</th><th>{{ t.pg_privilege }}</th><th>{{ t.pg_source }}</th></tr></thead>
+  <tbody>{% for r in db.rows %}<tr><td class="cc-mono">{{ r.schema }}</td><td>{{ scopes.get(r.scope, r.scope) }}</td><td class="cc-mono text-break">{{ r.privileges }}</td><td>{{ via(r.via) }}</td></tr>
+  {% else %}<tr><td colspan="4" class="text-secondary">{{ t.pg_role_no_objects }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endfor %}
+{% endif %}
+</div>

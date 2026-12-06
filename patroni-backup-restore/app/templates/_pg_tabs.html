@@ -1,0 +1,5 @@
+<nav class="nav cc-tabs" data-tour="10" data-tour-text="{{ t.tour_pg_tabs }}">
+  {% for key, label in [('roles', t.pg_role), ('databases', t.pg_database), ('objects', t.pg_objects), ('requests', t.pg_requests)] %}
+  <a class="nav-link{% if view == key %} active{% endif %}" href="{{ url_for('pg_page', cluster=cur, view=key) }}">{{ label }}{% if key == 'requests' and pg_open_requests %}<span class="cc-nav-badge">{{ pg_open_requests }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>

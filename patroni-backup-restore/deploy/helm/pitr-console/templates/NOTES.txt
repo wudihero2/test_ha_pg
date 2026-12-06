@@ -16,6 +16,12 @@ Open it:
   open http://localhost:8080
 {{- end }}
 
+First sign-in (only while no accounts exist yet{{ if .Values.users }}; the imported users.txt accounts come first{{ end }}):
+  user      {{ .Values.bootstrapAdmin.name }}
+  password  kubectl -n {{ .Release.Namespace }} get secret {{ include "pitr-console.secretName" . }} -o jsonpath='{.data.PITR_BOOTSTRAP_PASSWORD}' | base64 -d
+  It must be changed at the first sign-in. Then create accounts on the Accounts page{{ if .Values.selfSignup }}, or let people sign up and activate them there{{ end }}.
+  Lost every admin password:  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "pitr-console.fullname" . }} -- python -m app reset-password <user> --admin
+
 Check what it sees:
   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
 

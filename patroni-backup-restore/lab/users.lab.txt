@@ -1,3 +1,9 @@
-# LAB ONLY. admin / admin-lab-pass, viewer / viewer-lab-pass
-admin:admin:scrypt:32768:8:1$ERa0ystdjxqfnoSp$026e26347ba3b7e2b4e589393aa62261e0f687fa714d3f68668eb8f8d32112e0a020939dcebe9a0a8689af06caad73b7d818bc9987de751aef145ca574fe9d57
-viewer:viewer:scrypt:32768:8:1$Mqp8upABAkXjiRvL$a720c001f433475ceb8e1fad4803ec36f78288dfa9b70621e3ca0a5eb8225f13c4f80d989f0fd9fb95ffc6f1be5d8521acfb825ed8f9bbd2e5a1612db91b7823
+# LAB ONLY. admin / admin; other passwords are <user>-lab-pass, e.g. alice / alice-lab-pass
+#   admin   all roles incl. break-glass        alice  requester (all clusters)
+#   bob     approver (all clusters)            carol  requester + approver, cluster orders only
+#   viewer  read only
+admin:requester,approver,admin,breakglass:*:scrypt:32768:8:1$G701061KV17ErjmA$2df00e95fca5f0361415d65e1d2cbe42bde0fea38187a5f5672914c27fe2af5f217d0ee9433130990ada07f4e7d6b0eca7913f91032da3ff1285a64ec0b8cd57
+alice:requester:*:scrypt:32768:8:1$9bOyOFLliQP9AWQq$12572f2859edc7d8d599749ee85250ff639d18fc7035639914aee85c6f586c924a2fd23f6f2e14d3aad6b9b98e706632c19d66bc954a7b3733b0a50811c6d38e
+bob:approver:*:scrypt:32768:8:1$A7pCJ1KhzXdL8UWF$5fa2bc6ffe5dadd19f52b7b79967998803909b86565bcc00b6f3eb8b284cc5cff1d08beaeb3f9b11dc7965177786573262342e0ffd6088e7b75a4f4f39a5ebbc
+carol:requester,approver:orders:scrypt:32768:8:1$YA17oXb6CfAlaCJi$e2a6e547681dd547bdda38319e844ce3156128ccfec056a025fe01f1c150916172ead49043911cc5757a6c3c84f8e5aa9e23e249f9dbd9c57ccfe0205be3590d
+viewer:viewer:*:scrypt:32768:8:1$epolMFQTUwZN9Qye$641db553380908aedf3d6375b90ad13164ba8a80aa2c9e607d29f9cce43fa0e77ba568eeafadc160e4e7411db95d32658812c22b0a7c789d023cfd3d170c6775

@@ -4,6 +4,11 @@
       "name": "pgbackrest",
       "credentials": [{ "accessKey": "pgbackrest", "secretKey": "pgbackrest-lab-secret" }],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    },
+    {
+      "name": "pitr-console",
+      "credentials": [{ "accessKey": "pitr-console", "secretKey": "pitr-console-lab-secret" }],
+      "actions": ["Read:pitr-console", "Write:pitr-console", "List:pitr-console"]
     }
   ]
 }

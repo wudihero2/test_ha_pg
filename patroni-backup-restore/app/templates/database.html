@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% import "_database_s3.html" as s3 with context %}
+{% block title %}{{ t.nav_database }}{% endblock %}
+{% block content %}
+<div class="mb-3">{{ m.back_link(url_for('overview'), t.back_to_overview) }}</div>
+<p class="cc-help mb-3">{{ t.db_scope }}</p>
+{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+{% if busy %}<div class="alert alert-warning py-2">{{ t.db_running }}</div>{% endif %}
+<div id="database-s3" data-failed="{{ t.db_s3_failed }}" data-wait="{{ t.db_s3_wait }}"
+     data-empty="{{ t.db_s3_empty }}" data-truncated="{{ t.db_s3_truncated }}" data-choose="{{ t.db_s3_choose }}">
+  <div class="row g-3">
+    <div class="col-lg-6"><section class="cc-panel h-100">
+      <div class="cc-panel-head">{{ t.db_backup_title }}</div>
+      <div class="cc-panel-body">
+        <p class="cc-help">{{ t.db_backup_short }}</p>
+        <div class="cc-page-actions">
+          <form method="post" action="/database/backup" class="m-0"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-primary" data-tour="10" data-tour-text="{{ t.tour_db_download }}">{{ t.db_download }}</button></form>
+          <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#sqlite-backup-s3" data-tour="11" data-tour-text="{{ t.tour_db_minio_backup }}">{{ t.db_s3_backup }}</button>
+        </div>
+        <details class="cc-disclosure mt-3">{{ m.disclosure(t.more_details, t, tour=14, help=t.tour_details) }}
+          <p class="cc-help mt-2">{{ t.db_backup_help }}</p>
+          {% if has_before %}<p class="cc-help">{{ t.db_before_help }}</p>
+          <form method="post" action="/database/backup"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="source" value="before"><button class="btn btn-sm btn-outline-primary">{{ t.db_download_before }}</button></form>{% endif %}
+        </details>
+      </div>
+    </section></div>
+    <div class="col-lg-6"><section class="cc-panel h-100">
+      <div class="cc-panel-head">{{ t.db_restore_title }}</div>
+      <div class="cc-panel-body">
+        <p class="cc-help">{{ t.db_restore_short }}</p>
+        <div class="cc-page-actions">
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#sqlite-restore-local" data-tour="12" data-tour-text="{{ t.tour_db_local_restore }}"{% if busy %} disabled{% endif %}>{{ t.db_local_upload }}</button>
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#sqlite-restore-s3" data-tour="13" data-tour-text="{{ t.tour_db_minio_restore }}"{% if busy %} disabled{% endif %}>{{ t.db_s3_source }}</button>
+        </div>
+      </div>
+    </section></div>
+  </div>
+  {% call m.modal('sqlite-backup-s3', t.db_s3_backup, t) %}
+    {% if s3_enabled %}<p class="cc-help text-break">{{ t.db_s3_server }} <span class="cc-mono">{{ cfg.sqlite_s3_endpoint }}</span></p>{% else %}<p class="cc-help">{{ t.db_s3_disabled }}</p>{% endif %}
+    {% if not s3_secure %}<div class="alert alert-warning py-2">{{ t.db_s3_https }}</div>{% endif %}
+<form method="post" action="/database/minio/backup" autocomplete="off" data-s3-form="backup">
+              <fieldset{% if not s3_enabled or not s3_secure %} disabled{% endif %}>
+                {{ s3.fields('save') }}
+                <button class="btn btn-primary">{{ t.db_s3_backup }}</button>
+              </fieldset>
+              <div class="alert mt-3 mb-0 text-break" role="status" aria-live="polite" data-s3-message hidden></div>
+              <div class="text-end mt-3"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+            </form>
+  {% endcall %}
+  {% call m.modal('sqlite-restore-local', t.db_local_upload, t, auto=error) %}
+    <div class="alert alert-warning py-2">{{ t.db_restore_help }}</div>
+    <p class="cc-help">{{ t.db_restore_jobs }}</p>
+    {% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+<form method="post" action="/database/restore" enctype="multipart/form-data">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="mb-3">
+                <label class="cc-label cc-req" for="backup">{{ t.db_file }}</label>
+                <input class="form-control" id="backup" type="file" name="backup" accept=".db,.sqlite,.sqlite3" required{% if busy %} disabled{% endif %}>
+                <div class="cc-help mt-1">{{ t.db_file_help }}</div>
+              </div>
+              <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="confirm" value="restore" id="confirm" required{% if busy %} disabled{% endif %}>
+                <label class="form-check-label" for="confirm">{{ t.db_confirm }}</label>
+              </div>
+              {{ m.dialog_actions(t.db_restore, t, disabled=busy, danger=true) }}
+            </form>
+  {% endcall %}
+  {% call m.modal('sqlite-restore-s3', t.db_s3_source, t, large=true) %}
+    <div class="alert alert-warning py-2">{{ t.db_restore_help }}</div>
+    <p class="cc-help">{{ t.db_restore_jobs }}</p>
+    {% if s3_enabled %}<p class="cc-help text-break">{{ t.db_s3_server }} <span class="cc-mono">{{ cfg.sqlite_s3_endpoint }}</span></p>{% else %}<p class="cc-help">{{ t.db_s3_disabled }}</p>{% endif %}
+    {% if not s3_secure %}<div class="alert alert-warning py-2">{{ t.db_s3_https }}</div>{% endif %}
+<form method="post" action="/database/minio/restore" autocomplete="off" data-s3-form="restore">
+              <fieldset{% if not s3_enabled or not s3_secure or busy %} disabled{% endif %}>
+                {{ s3.fields('load') }}
+                <button class="btn btn-outline-primary mb-3" type="button" data-s3-list>{{ t.db_s3_list }}</button>
+                <div class="mb-3">
+                  <label class="cc-label cc-req" for="s3-object">{{ t.db_file }}</label>
+                  <select class="form-select" name="object_key" id="s3-object" required><option value="">{{ t.db_s3_choose }}</option></select>
+                  <input type="hidden" name="etag">
+                  <div class="cc-help mt-1">{{ t.db_file_help }}</div>
+                </div>
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" name="confirm" value="restore" id="s3-confirm" required>
+                  <label class="form-check-label" for="s3-confirm">{{ t.db_confirm }}</label>
+                </div>
+                <button class="btn btn-danger">{{ t.db_s3_restore }}</button>
+              </fieldset>
+              <div class="alert mt-3 mb-0 text-break" role="status" aria-live="polite" data-s3-message hidden></div>
+              <div class="text-end mt-3"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{ t.dialog_close }}</button></div>
+            </form>
+  {% endcall %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='sqlite-s3.js') }}?v={{ asset_ver }}"></script>{% endblock %}

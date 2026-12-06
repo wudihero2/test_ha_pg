@@ -9,7 +9,6 @@
     <h1>{{ t.app_name }}</h1>
     <div class="cc-rule"></div>
     <p class="cc-lead">{{ t.login_lead }}</p>
-    <small>{{ t.app_name }} v{{ version }}</small>
   </section>
   <section class="cc-login-main">
     <div class="cc-lang cc-login-lang">
@@ -19,6 +18,8 @@
     <div class="cc-login-form">
       <h2>{{ t.login_title }}</h2>
       <p class="cc-help mb-4">{{ t.login_hint }}</p>
+      {% if signed_up %}<div class="alert alert-success py-2">{{ t.signed_up }}</div>{% endif %}
+      {% if database_restored %}<div class="alert alert-success py-2">{{ t.db_restored }}</div>{% endif %}
       {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -32,6 +33,7 @@
         </div>
         <button class="btn btn-primary w-100 py-2">{{ t.sign_in }}</button>
       </form>
+      {% if self_signup %}<p class="cc-help mt-3 mb-0 text-center">{{ t.no_account }} <a href="/register">{{ t.register }}</a></p>{% endif %}
       <div class="cc-notice">{{ t.login_notice }}</div>
     </div>
   </section>
